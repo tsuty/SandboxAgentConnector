@@ -83,6 +83,27 @@ class AcpModelsTest {
     }
 
     @Test
+    fun `session new params leave the system prompt out when there is none`() {
+        val encoded = AcpJson
+            .encodeToJsonElement(SessionNewParams.serializer(), SessionNewParams(cwd = "/w", systemPrompt = SystemPrompt.append("  ")))
+            .jsonObject
+
+        assertFalse("systemPrompt" in encoded)
+    }
+
+    @Test
+    fun `a system prompt is sent as one text block in the append mode`() {
+        val params = SessionLoadParams(sessionId = "sess_1", cwd = "/w", systemPrompt = SystemPrompt.append("Answer in Japanese."))
+
+        val systemPrompt = AcpJson.encodeToJsonElement(SessionLoadParams.serializer(), params).jsonObject["systemPrompt"]!!.jsonObject
+
+        assertEquals("append", systemPrompt["mode"]!!.jsonPrimitive.content)
+        val block = systemPrompt["content"]!!.jsonArray.single().jsonObject
+        assertEquals("text", block["type"]!!.jsonPrimitive.content)
+        assertEquals("Answer in Japanese.", block["text"]!!.jsonPrimitive.content)
+    }
+
+    @Test
     fun `session new result exposes models and modes`() {
         val json = """
             {
@@ -132,6 +153,20 @@ class AcpModelsTest {
         val result = AcpJson.decodeFromString(SessionPromptResult.serializer(), """{"stopReason":"end_turn"}""")
         assertEquals(StopReason.END_TURN, result.stopReason)
         assertEquals("Cancelled", StopReason.presentableText(StopReason.CANCELLED))
+    }
+
+    @Test
+    fun `a failed prompt stops for a sign-in on -32000 and for an error otherwise`() {
+        val authRequired = AcpSandboxException(JsonRpcError(JsonRpcError.AUTH_REQUIRED, "Authentication required"))
+        val internal = AcpSandboxException(JsonRpcError(JsonRpcError.INTERNAL_ERROR, "Internal error"))
+
+        assertTrue(authRequired.isAuthRequired)
+        assertFalse(internal.isAuthRequired)
+        assertEquals(StopReason.AUTH_REQUIRED, StopReason.ofFailure(authRequired))
+        assertEquals(StopReason.ERROR, StopReason.ofFailure(internal))
+        assertEquals(StopReason.ERROR, StopReason.ofFailure(IllegalStateException("Sandbox process terminated")))
+        assertEquals("Stopped: error", StopReason.presentableText(StopReason.ERROR))
+        assertEquals("Stopped: the agent has to sign in", StopReason.presentableText(StopReason.AUTH_REQUIRED))
     }
 
     @Test
@@ -510,7 +545,7 @@ class AcpModelsTest {
               "protocolVersion": 1,
               "agentCapabilities": {
                 "loadSession": true,
-                "sessionCapabilities": { "list": {}, "resume": true, "delete": false }
+                "sessionCapabilities": { "list": {}, "resume": true, "delete": false, "systemPrompt": {} }
               }
             }
         """.trimIndent()
@@ -520,6 +555,7 @@ class AcpModelsTest {
         assertEquals(true, capabilities.sessionCapabilities?.list)
         assertEquals(true, capabilities.sessionCapabilities?.resume)
         assertEquals(false, capabilities.sessionCapabilities?.delete)
+        assertEquals(true, capabilities.sessionCapabilities?.systemPrompt)
     }
 
     @Test

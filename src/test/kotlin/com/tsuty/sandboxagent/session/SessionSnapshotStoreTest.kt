@@ -57,6 +57,19 @@ class SessionSnapshotStoreTest {
     }
 
     @Test
+    fun `the system prompt a session was created with is kept, also by a replaced snapshot`() {
+        val (store, _) = tickingStore()
+        store.save("sess_1", listOf(UserMessageEntry("a"), AgentMessageEntry("b", "m1")), systemPrompt = "Be brief.")
+        assertEquals("Be brief.", assertNotNull(store.load("sess_1")).systemPrompt)
+
+        val replayed = listOf(UserMessageEntry("a"), AgentMessageEntry("b", "m2"), TurnEndEntry)
+        assertEquals("Be brief.", assertNotNull(store.replaceIfChanged("sess_1", replayed)).systemPrompt)
+
+        store.save("sess_2", listOf(UserMessageEntry("a")))
+        assertNull(assertNotNull(store.load("sess_2")).systemPrompt)
+    }
+
+    @Test
     fun `saving twice leaves no temporary file behind`() {
         val (store, directory) = tempStore()
 

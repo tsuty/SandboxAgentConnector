@@ -128,9 +128,9 @@ data class CompactionEntry(
  * [savedAt] is the time *this plugin* wrote the file instead, which is what the list of recent
  * sessions sorts and dates by.
  *
- * [agentId], [agentName] and [savedAt] were added without a schema version bump: they are
- * optional, so a version that does not know them still reads the file (it ignores unknown keys),
- * and a file written before them reads with `null` (see [ownerAgentId]).
+ * [agentId], [agentName], [savedAt] and [systemPrompt] were added without a schema version bump:
+ * they are optional, so a version that does not know them still reads the file (it ignores
+ * unknown keys), and a file written before them reads with `null` (see [ownerAgentId]).
  */
 @Serializable
 data class SessionSnapshot(
@@ -144,6 +144,11 @@ data class SessionSnapshot(
     val agentName: String? = null,
     /** Epoch millis of the write; `null` in a file written before it was kept. */
     val savedAt: Long? = null,
+    /**
+     * The system prompt the session was created with (`append` mode), which is sent again when it
+     * is reconnected, as ACP asks; `null` when none was sent.
+     */
+    val systemPrompt: String? = null,
 ) {
     /**
      * The agent the session belongs to. A file written before [agentId] was kept belongs to
@@ -241,6 +246,7 @@ class SessionSnapshotStore(
         entries: List<TranscriptEntry>,
         title: String? = null,
         agent: SnapshotAgent? = null,
+        systemPrompt: String? = null,
     ): SaveResult {
         if (agent != null && conflictingOwner(sessionId, agent) != null) return SaveResult.CONFLICT
         val snapshot = SessionSnapshot(
@@ -250,6 +256,7 @@ class SessionSnapshotStore(
             agentId = agent?.id,
             agentName = agent?.name,
             savedAt = clock(),
+            systemPrompt = systemPrompt,
         )
         return try {
             write(snapshot)
@@ -391,7 +398,8 @@ class SessionSnapshotStore(
         if (messageIdOutline(replayed).none { it != null }) return null
         if (sameTranscript(local.entries, replayed)) return null
         backup(sessionId) ?: return null
-        // The replay is the same session of the same agent: the owner of the local record stays.
+        // The replay is the same session of the same agent: the owner of the local record stays,
+        // and so does the system prompt it was created with.
         val snapshot = SessionSnapshot(
             sessionId = sessionId,
             title = title ?: local.title,
@@ -399,6 +407,7 @@ class SessionSnapshotStore(
             agentId = local.agentId,
             agentName = local.agentName,
             savedAt = clock(),
+            systemPrompt = local.systemPrompt,
         )
         return try {
             write(snapshot)

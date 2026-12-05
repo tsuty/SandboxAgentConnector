@@ -74,6 +74,16 @@ class SandboxAgentSettingsState : PersistentStateComponent<SandboxAgentSettingsS
 
     /** ACP `cwd` sent with `session/new`; empty means "use the local project root". */
     var sandboxWorkspacePath: String = ""
+
+    /**
+     * Instructions added to those of the agent for every new session of this project, whichever
+     * agent runs it: sent as the ACP `systemPrompt` in the `append` mode, to agents that take one.
+     * Empty sends none.
+     */
+    var systemPrompt: String = ""
+
+    /** [systemPrompt] without the blank around it; `null` when there is nothing to send. */
+    fun systemPromptOrNull(): String? = systemPrompt.trim().ifEmpty { null }
     var autoAttachContext: Boolean = false
 
     /**

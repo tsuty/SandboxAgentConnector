@@ -86,6 +86,10 @@ fun parseAcpLine(line: String, json: Json = AcpJson): AcpIncoming? {
 class AcpSandboxException(val error: JsonRpcError) :
     RuntimeException("ACP error ${error.code}: ${error.fullMessage}")
 
+/** `true` for the `-32000` error of an agent that has to sign in before it can go on. */
+val Throwable.isAuthRequired: Boolean
+    get() = this is AcpSandboxException && error.code == JsonRpcError.AUTH_REQUIRED
+
 class AcpTimeoutException(message: String) : RuntimeException(message)
 
 /**

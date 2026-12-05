@@ -20,6 +20,56 @@ import kotlin.test.assertTrue
 class SessionTranscriptRecorderTest {
 
     @Test
+    fun `a failed turn ends with its error and the stop reason of the failure`() {
+        val recorder = SessionTranscriptRecorder()
+
+        recorder.record(SandboxAgentEvent.UserPrompt("fix the parser"))
+        recorder.record(SandboxAgentEvent.AgentMessageChunk("Looking"))
+        recorder.record(SandboxAgentEvent.Error("ACP error -32603: Internal error"))
+        recorder.record(SandboxAgentEvent.TurnFinished(StopReason.ERROR))
+
+        assertEquals(
+            listOf(
+                UserMessageEntry("fix the parser"),
+                AgentMessageEntry("Looking"),
+                NoticeEntry("ACP error -32603: Internal error", error = true),
+                NoticeEntry("Stopped: error"),
+            ),
+            recorder.entries(),
+        )
+    }
+
+    @Test
+    fun `a pause of the work after a turn keeps the answer open for its continuation`() {
+        val recorder = SessionTranscriptRecorder()
+        recorder.record(SandboxAgentEvent.UserPrompt("run the tests"))
+        recorder.record(SandboxAgentEvent.TurnFinished(StopReason.END_TURN))
+
+        recorder.record(SandboxAgentEvent.AgentMessageChunk("```\nok", "m1"))
+        recorder.record(SandboxAgentEvent.AfterTurnWorkPaused)
+        recorder.record(SandboxAgentEvent.AgentMessageChunk("\n```", "m1"))
+
+        val entries = recorder.entries()
+        assertEquals(AgentMessageEntry("```\nok\n```", "m1"), entries.last())
+        assertEquals(3, entries.size)
+    }
+
+    @Test
+    fun `a pause of the work after a turn files its thought after the answer so far`() {
+        val recorder = SessionTranscriptRecorder()
+        recorder.record(SandboxAgentEvent.TurnFinished(StopReason.END_TURN))
+
+        recorder.record(SandboxAgentEvent.AgentMessageChunk("The build passed.", "m1"))
+        recorder.record(SandboxAgentEvent.AgentThoughtChunk("the task finished"))
+        recorder.record(SandboxAgentEvent.AfterTurnWorkPaused)
+
+        val entries = recorder.entries()
+        assertEquals(AgentMessageEntry("The build passed.", "m1"), entries[1])
+        assertEquals(ThoughtEntry("the task finished"), entries[2])
+        assertEquals(3, entries.size)
+    }
+
+    @Test
     fun `streamed chunks are merged into whole messages`() {
         val recorder = SessionTranscriptRecorder()
 

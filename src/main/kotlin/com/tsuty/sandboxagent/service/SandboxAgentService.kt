@@ -37,6 +37,7 @@ import com.tsuty.sandboxagent.acp.JsonRpcError
 import com.tsuty.sandboxagent.acp.JsonRpcId
 import com.tsuty.sandboxagent.acp.JsonRpcNotification
 import com.tsuty.sandboxagent.acp.JsonRpcRequest
+import com.tsuty.sandboxagent.acp.NoticeSeverity
 import com.tsuty.sandboxagent.acp.NoticeUpdate
 import com.tsuty.sandboxagent.acp.PermissionOption
 import com.tsuty.sandboxagent.acp.PermissionOutcome
@@ -65,6 +66,7 @@ import com.tsuty.sandboxagent.acp.SessionResumeParams
 import com.tsuty.sandboxagent.acp.SessionUpdate
 import com.tsuty.sandboxagent.acp.StartupDiagnosis
 import com.tsuty.sandboxagent.acp.StopReason
+import com.tsuty.sandboxagent.acp.SystemPrompt
 import com.tsuty.sandboxagent.acp.TextContentBlock
 import com.tsuty.sandboxagent.acp.ThoughtChunkUpdate
 import com.tsuty.sandboxagent.acp.ToolCall
@@ -76,6 +78,7 @@ import com.tsuty.sandboxagent.acp.UsageCost
 import com.tsuty.sandboxagent.acp.UsageUpdate
 import com.tsuty.sandboxagent.acp.UserMessageChunkUpdate
 import com.tsuty.sandboxagent.acp.cancelledRequestId
+import com.tsuty.sandboxagent.acp.isAuthRequired
 import com.tsuty.sandboxagent.acp.key
 import com.tsuty.sandboxagent.acp.plainText
 import com.tsuty.sandboxagent.acp.promptAttachments
@@ -99,11 +102,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -215,6 +220,14 @@ sealed interface SandboxAgentEvent {
 
     data object TurnStarted : SandboxAgentEvent
     data class TurnFinished(val stopReason: String?) : SandboxAgentEvent
+
+    /**
+     * The agent stopped streaming updates it sent after its turn had ended (a background task it
+     * waited for finished, and it went on working): see [SandboxAgentService.noteWorkUpdate]. The
+     * thought of that work is filed away like at the end of a turn; the answer stays open, so a
+     * continuation of the same message still lands in the same block.
+     */
+    data object AfterTurnWorkPaused : SandboxAgentEvent
     data class UsageUpdated(
         val usedTokens: Long?,
         val contextSize: Long?,
@@ -514,6 +527,27 @@ class SandboxAgentService(
      * asking the job would see a turn that is already over as still running.
      */
     private val turnRunningRef = AtomicBoolean(false)
+
+    /** `true` while `session/load` replays a history live (see [replayHistory]): not work of the agent. */
+    private val replayingRef = AtomicBoolean(false)
+
+    /**
+     * Pending check for a pause of the work the agent does after its turn ended (see
+     * [noteWorkUpdate]); `null` while the agent sends nothing outside a turn.
+     */
+    private val afterTurnPauseRef = AtomicReference<Job?>(null)
+
+    /**
+     * The system prompt the current session was created with, `null` when none was sent: it is
+     * recorded in the snapshot and sent again on `session/load` / `session/resume`.
+     */
+    private val sessionSystemPromptRef = AtomicReference<String?>(null)
+
+    /**
+     * Entries of the transcript as they were last saved or restored, so leaving a session only
+     * writes what changed since (see [saveTranscriptLeftBehind]).
+     */
+    private val savedEntriesRef = AtomicReference<List<TranscriptEntry>?>(null)
     private val permissions = ConcurrentHashMap<String, PermissionRequest>()
     private val elicitations = ConcurrentHashMap<String, ElicitationRequest>()
 
@@ -854,10 +888,15 @@ class SandboxAgentService(
      * session state is left untouched: `session/new` runs while the connection is already up.
      */
     private suspend fun createSession(acpClient: AcpClient): String {
+        val wanted = settingsOrNull()?.systemPromptOrNull()
+        val sent = wanted?.takeIf { canSendSystemPrompt }
         // `mcpServers` stays empty on purpose: MCP is configured by the agent inside the sandbox.
-        val created = acpClient.newSession(SessionNewParams(cwd = resolvedCwd(), mcpServers = emptyList()))
+        val created = acpClient.newSession(
+            SessionNewParams(cwd = resolvedCwd(), mcpServers = emptyList(), systemPrompt = SystemPrompt.append(sent)),
+        )
         conflictingOwner(created.sessionId)?.let { throw SessionIdConflictException(created.sessionId, it) }
-        adoptSession(created.sessionId, title = null, pristine = true)
+        adoptSession(created.sessionId, title = null, pristine = true, systemPrompt = sent)
+        if (wanted != null && sent == null) publishSystemPromptUnsupported()
         // A session freshly created by `session/new` never has a lock owner yet, so this only
         // fails if another owner raced us with a `session/load` of the very same id in between.
         tryAcquireLock(created.sessionId)
@@ -899,7 +938,7 @@ class SandboxAgentService(
      * sandbox is what rejects a `session/new`, and it is the one thing the agent's own message
      * cannot point at (see [resolvedCwd]).
      */
-    private fun sessionCreationFailureMessage(error: Throwable): String = buildString {
+    private fun sessionCreationFailureMessage(error: Throwable): String = authRequiredMessage(error) ?: buildString {
         append("session/new failed, so no session was created: the model and the mode selectors stay ")
         append("empty until the next prompt opens one. Make sure the ACP cwd \"")
         append(resolvedCwd())
@@ -915,9 +954,12 @@ class SandboxAgentService(
      * Makes [sessionId] the current session: the recorded transcript, the title and the traffic log
      * all follow it.
      */
-    private fun adoptSession(sessionId: String, title: String?, pristine: Boolean = false) {
+    private fun adoptSession(sessionId: String, title: String?, pristine: Boolean = false, systemPrompt: String? = null) {
         sessionIdRef.set(sessionId)
+        sessionSystemPromptRef.set(systemPrompt)
+        cancelAfterTurnPause()
         recorder.clear()
+        savedEntriesRef.set(null)
         openCompactions.clear()
         sessionTitleRef.set(metadataStore()?.renameOverride(sessionId) ?: title)
         if (pristine) {
@@ -1039,7 +1081,11 @@ class SandboxAgentService(
      * action bar are populated before the first prompt.
      */
     suspend fun startNewSessionSuspending() {
+        // What the agent streamed after the last turn is only saved at the next turn boundary.
+        saveTranscriptLeftBehind()
+        cancelAfterTurnPause()
         recorder.clear()
+        savedEntriesRef.set(null)
         sessionTitleRef.set(null)
         val pristine = pristineSessionId()
         if (pristine != null) {
@@ -1151,6 +1197,10 @@ class SandboxAgentService(
             )
             return
         }
+        // What the agent streamed after the last turn of the current session is only saved at the
+        // next turn boundary, which that session does not see once it is left (or entered anew).
+        // Saved before the snapshot is read, which may be the one of this very session.
+        saveTranscriptLeftBehind()
         val left = sessionIdRef.get()?.takeIf { it != sessionId }
         val snapshot = runCatching { snapshotStore.load(sessionId) }.getOrNull()
         if (!canRestoreSessions && snapshot == null) {
@@ -1171,8 +1221,8 @@ class SandboxAgentService(
             val title = titleOf(entry, snapshot)
             if (!canRestoreSessions) {
                 // Visual restore only: the agent keeps no context for this session.
-                adoptSession(sessionId, title)
-                snapshot?.let { recorder.restore(it) }
+                adoptSession(sessionId, title, systemPrompt = snapshot?.systemPrompt)
+                snapshot?.let { restoreRecorder(it) }
                 publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot, contextRestored = false))
                 return
             }
@@ -1180,8 +1230,8 @@ class SandboxAgentService(
             // on a mere load / resume, so it cannot tell whether the conversation changed. The
             // entries themselves are compared instead, once the background load has replayed them.
             if (snapshot != null && snapshot.isRestorable) {
-                adoptSession(sessionId, title)
-                recorder.restore(snapshot)
+                adoptSession(sessionId, title, systemPrompt = snapshot.systemPrompt)
+                restoreRecorder(snapshot)
                 // Draw first, reconnect after: the transcript is already known locally.
                 publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot, contextRestored = true))
                 val replayed = reconnectSilently(acpClient, sessionId) ?: return
@@ -1197,7 +1247,7 @@ class SandboxAgentService(
             publish(
                 SandboxAgentEvent.SessionRestoreRejected(
                     entry.sessionId,
-                    e.message ?: "Failed to restore the session",
+                    authRequiredMessage(e) ?: e.message ?: "Failed to restore the session",
                 ),
             )
         } finally {
@@ -1216,8 +1266,9 @@ class SandboxAgentService(
      */
     private suspend fun reconnectSilently(acpClient: AcpClient, sessionId: String): List<TranscriptEntry>? {
         val cwd = resolvedCwd()
+        val systemPrompt = reconnectSystemPrompt()
         if (!agentCapabilities.loadSession) {
-            runCatching { acpClient.resumeSession(SessionResumeParams(sessionId = sessionId, cwd = cwd)) }
+            runCatching { acpClient.resumeSession(SessionResumeParams(sessionId = sessionId, cwd = cwd, systemPrompt = systemPrompt)) }
                 .onSuccess { publishSelectors(it.models, it.modes, it.configOptions) }
                 .onFailure { log.info("session/resume failed for $sessionId", it) }
             return null
@@ -1225,7 +1276,7 @@ class SandboxAgentService(
         val capture = SessionTranscriptRecorder()
         suppressedReplays[sessionId] = capture
         try {
-            val loaded = acpClient.loadSession(SessionLoadParams(sessionId = sessionId, cwd = cwd))
+            val loaded = acpClient.loadSession(SessionLoadParams(sessionId = sessionId, cwd = cwd, systemPrompt = systemPrompt))
             publishSelectors(loaded.models, loaded.modes, loaded.configOptions)
         } catch (e: Exception) {
             log.info("session/load failed for $sessionId", e)
@@ -1257,7 +1308,7 @@ class SandboxAgentService(
             .onFailure { log.warn("Failed to compare the local record of $sessionId with the agent's", it) }
             .getOrNull() ?: return
         log.info("The agent side history of $sessionId changed; the local record was backed up")
-        recorder.restore(replaced)
+        restoreRecorder(replaced)
         publish(SandboxAgentEvent.SessionRestored(sessionId, title, replaced, contextRestored = true))
     }
 
@@ -1280,11 +1331,13 @@ class SandboxAgentService(
     /** Replays the whole history as regular live streaming, then stores it as the new snapshot. */
     private suspend fun replayHistory(acpClient: AcpClient, entry: SessionListEntry, title: String?) {
         val sessionId = entry.sessionId
+        replayingRef.set(true)
         publish(SandboxAgentEvent.ReplayStarted)
         try {
             val loaded = acpClient.loadSession(SessionLoadParams(sessionId = sessionId, cwd = resolvedCwd()))
             publishSelectors(loaded.models, loaded.modes, loaded.configOptions)
         } finally {
+            replayingRef.set(false)
             // The replay never reports a turn boundary: close the thought strip here instead.
             publish(SandboxAgentEvent.ReplayFinished)
         }
@@ -1305,14 +1358,50 @@ class SandboxAgentService(
                 entries = entries,
                 title = title,
                 agent = agent,
+                systemPrompt = sessionSystemPromptRef.get(),
             )
         }.onFailure { log.warn("Failed to save the snapshot of $sessionId", it) }.getOrNull()
+        if (result == SaveResult.SAVED && sessionIdRef.get() == sessionId) savedEntriesRef.set(entries)
         // Only reachable when the files appeared after the session was entered: both the creation
         // and the entering of a session already refuse an id another agent owns.
         if (result == SaveResult.CONFLICT && agent != null) {
             val owner = runCatching { snapshotStore.conflictingOwner(sessionId, agent) }.getOrNull() ?: return
             failWithConflict(SessionIdConflictException(sessionId, owner))
         }
+    }
+
+    /** Puts [snapshot] into the recorder, which is then what was last saved. */
+    private fun restoreRecorder(snapshot: SessionSnapshot) {
+        recorder.restore(snapshot)
+        savedEntriesRef.set(snapshot.entries)
+    }
+
+    /**
+     * Saves the transcript of the session this tab is about to leave (another session is entered,
+     * a new one is started, or the tab closes) when it changed since it was last saved: what the
+     * agent streamed after its turn ended, or the part of a turn that is still running. Snapshots
+     * are otherwise only written at turn boundaries, which a session left behind does not see.
+     *
+     * Nothing is written for a pristine session, a Read Only tab, or a session whose files belong
+     * to another agent ([SessionSnapshotStore.save] leaves them alone). With [async] the write runs
+     * off the caller's thread — a closing tab is disposed on the EDT — unless the IDE is exiting.
+     */
+    private fun saveTranscriptLeftBehind(async: Boolean = false) {
+        if (isReadOnly) return
+        val sessionId = sessionIdRef.get() ?: return
+        if (pristineSessionId() == sessionId) return
+        val entries = recorder.entries()
+        if (entries.isEmpty() || entries == savedEntriesRef.get()) return
+        val title = sessionTitleRef.get()
+        val agent = snapshotAgent()
+        val systemPrompt = sessionSystemPromptRef.get()
+        savedEntriesRef.set(entries)
+        val write = {
+            runCatching { snapshotStore.save(sessionId, entries, title, agent, systemPrompt) }
+                .onFailure { log.warn("Failed to save the snapshot of $sessionId", it) }
+            Unit
+        }
+        if (async && !isExiting()) TEARDOWN_SCOPE.launch { write() } else write()
     }
 
     /** The agent the snapshots of this tab are written for; `null` without settings (light tests). */
@@ -1441,6 +1530,9 @@ class SandboxAgentService(
             return
         }
         markSessionUsed(sessionId)
+        // Work the agent did after the last turn is wrapped up before this one starts, so its
+        // thought does not end up in this turn.
+        if (cancelAfterTurnPause()) publish(SandboxAgentEvent.AfterTurnWorkPaused)
         publish(SandboxAgentEvent.UserPrompt(prompt, context.map { it.toAttachment() }))
         // The agent edits the workspace from the sandbox: the IDE flushes its buffers and locks
         // the editors for the turn, so a local edit cannot race those writes.
@@ -1458,9 +1550,11 @@ class SandboxAgentService(
             // The turn may already have been ended locally by [cancelPrompt]; the late failure of
             // its abandoned `session/prompt` is then no longer worth reporting.
             if (turnRunningRef.get()) {
-                publish(SandboxAgentEvent.Error(e.message ?: "session/prompt failed", e))
+                publish(SandboxAgentEvent.Error(promptFailureMessage(e), e))
+                // A failed turn says so where a turn ends, and in the snapshot: an agent does not
+                // always stream the reason as an answer, and the turn would read as finished.
+                finishTurn(StopReason.ofFailure(e))
             }
-            finishTurn(null)
         } finally {
             finishTurn(null)
             cancelPendingRequests()
@@ -1468,6 +1562,31 @@ class SandboxAgentService(
             workspaceGuard()?.turnFinished(this)
             // The turn boundary is the only point where the transcript is complete and stable.
             saveSnapshotAfterTurn(sessionId)
+        }
+    }
+
+    /**
+     * Why a turn failed. An agent whose sign-in expired fails every turn the same way, so that
+     * case says what to do; the turn is not sent again by itself, which would run it twice.
+     */
+    private fun promptFailureMessage(error: Throwable): String =
+        authRequiredMessage(error) ?: error.message ?: "session/prompt failed"
+
+    /**
+     * What to do about an agent that has to sign in (`-32000`), or `null` for any other error.
+     * Authentication is not part of the plugin: the agent is signed in inside the sandbox.
+     */
+    private fun authRequiredMessage(error: Throwable): String? {
+        if (!error.isAuthRequired) return null
+        return buildString {
+            append("The agent has to sign in: log in to ")
+            append(agentName())
+            append(" inside the sandbox (Open Sandbox Terminal in the options menu of the tool window), ")
+            append("then send the prompt again.")
+            error.message?.takeIf { it.isNotBlank() }?.let {
+                append("\nThe agent reported: ")
+                append(it)
+            }
         }
     }
 
@@ -1552,6 +1671,73 @@ class SandboxAgentService(
             cancelOpenCompactions()
             publish(SandboxAgentEvent.TurnFinished(stopReason))
         }
+    }
+
+    /**
+     * An update of the work of the agent arrived. Outside a turn — the agent went on after
+     * answering `session/prompt`, once a background task it waited for finished — nothing else
+     * would ever wrap that work up: once no such update arrived for [AFTER_TURN_PAUSE_MILLIS], its
+     * thought is filed away, the transcript is saved and the files it may have written are
+     * refreshed (see [onAfterTurnWorkPaused]). The editors are not locked for it: it is no turn.
+     */
+    private fun noteWorkUpdate() {
+        if (turnRunningRef.get() || replayingRef.get() || isReadOnly) return
+        val pause = scope.launch(start = CoroutineStart.LAZY) {
+            delay(AFTER_TURN_PAUSE_MILLIS)
+            onAfterTurnWorkPaused(coroutineContext.job)
+        }
+        afterTurnPauseRef.getAndSet(pause)?.cancel()
+        pause.start()
+    }
+
+    private fun onAfterTurnWorkPaused(pause: Job) {
+        // Released first, and only when still the pending one: a turn starting right now wraps the
+        // work up itself (see [sendPromptSuspending]), and a newer update has a pause of its own.
+        if (!afterTurnPauseRef.compareAndSet(pause, null)) return
+        if (turnRunningRef.get()) return
+        val sessionId = sessionIdRef.get() ?: return
+        publish(SandboxAgentEvent.AfterTurnWorkPaused)
+        if (pristineSessionId() != sessionId) saveSnapshot(sessionId)
+        workspaceGuard()?.refreshWorkspace()
+    }
+
+    /** Drops a pending [onAfterTurnWorkPaused]; `true` when one was pending. */
+    private fun cancelAfterTurnPause(): Boolean {
+        val pending = afterTurnPauseRef.getAndSet(null) ?: return false
+        pending.cancel()
+        return true
+    }
+
+    /** `true` when the agent takes a system prompt with its sessions (`append` mode). */
+    private val canSendSystemPrompt: Boolean
+        get() = agentCapabilities.sessionCapabilities?.systemPrompt == true
+
+    /**
+     * The system prompt to send when the current session is reconnected: the one it was created
+     * with, as ACP asks, and not the one of the settings, which may have changed since. A session
+     * without a recorded one is reconnected without.
+     */
+    private fun reconnectSystemPrompt(): SystemPrompt? {
+        val recorded = sessionSystemPromptRef.get() ?: return null
+        if (!canSendSystemPrompt) {
+            publishSystemPromptUnsupported()
+            return null
+        }
+        return SystemPrompt.append(recorded)
+    }
+
+    /**
+     * The system prompt of the settings is not sent, so the user is told: otherwise it would seem
+     * to be in effect. A notice, not an error: the session works all the same.
+     */
+    private fun publishSystemPromptUnsupported() {
+        publish(
+            SandboxAgentEvent.NoticeReceived(
+                severity = NoticeSeverity.WARNING,
+                title = "The system prompt of the settings was not sent: ${agentName()} does not take one.",
+                description = null,
+            ),
+        )
     }
 
     /**
@@ -1705,6 +1891,10 @@ class SandboxAgentService(
 
     /** [closeOnAgent] `= false` skips the `session/close` of a session that was just deleted. */
     private fun closeSession(closeOnAgent: Boolean = true) {
+        // Written before anything is torn down: the recorder is cleared below, and with it what
+        // the agent streamed after its last turn, or what a running turn streamed so far.
+        saveTranscriptLeftBehind(async = true)
+        cancelAfterTurnPause()
         // Detach only tears down the ACP agent process; the sandbox itself is left running
         // so it can keep serving other clients (IDE-independent work, other attach sessions, ...).
         cancelPendingRequests()
@@ -1731,8 +1921,10 @@ class SandboxAgentService(
         sessionsRef.set(emptyList())
         foreignSessionsRef.set(emptySet())
         sessionTitleRef.set(null)
+        sessionSystemPromptRef.set(null)
         suppressedReplays.clear()
         recorder.clear()
+        savedEntriesRef.set(null)
         openCompactions.clear()
         // A closed session runs no turn: the editors must not stay locked behind it.
         workspaceGuard()?.reset(this)
@@ -1844,6 +2036,7 @@ class SandboxAgentService(
                 .onFailure { log.warn("Failed to record the replayed history of $updatedSession", it) }
             return
         }
+        if (notification.update.isWork && updatedSession == sessionIdRef.get()) noteWorkUpdate()
         when (val update = notification.update) {
             is SessionInfoUpdate -> handleSessionInfo(updatedSession, update)
             is AgentMessageChunkUpdate -> when (val content = update.content) {
@@ -2091,6 +2284,9 @@ class SandboxAgentService(
     companion object {
         fun getInstance(project: Project): SandboxAgentService = project.getService(SandboxAgentService::class.java)
 
+        /** Silence that ends the work an agent does after its turn (see [noteWorkUpdate]). */
+        private const val AFTER_TURN_PAUSE_MILLIS = 1_000L
+
         /** How long the answer of the agent to a cancelled `session/prompt` is waited for. */
         private const val CANCEL_GRACE_MILLIS = 5_000L
         private const val CANCEL_POLL_MILLIS = 50L
@@ -2125,6 +2321,14 @@ class SandboxAgentService(
 /** A session id the agent handed out is owned by another agent in the local session directory. */
 class SessionIdConflictException(val sessionId: String, val owner: String) :
     IllegalStateException("Session id $sessionId is owned locally by the agent $owner")
+
+/**
+ * An update of the work of the agent — its answer, thought, tool calls and plan — as opposed to
+ * what it reports about the session (title, mode, usage, commands, ...).
+ */
+private val SessionUpdate.isWork: Boolean
+    get() = this is AgentMessageChunkUpdate || this is ThoughtChunkUpdate || this is ToolCallUpdateEvent ||
+        this is ToolCallProgressUpdate || this is PlanUpdate
 
 /** Convenience helper for the transcript: `"Turn finished"`, `"Cancelled"`, ... */
 fun SandboxAgentEvent.TurnFinished.presentableText(): String = StopReason.presentableText(stopReason)

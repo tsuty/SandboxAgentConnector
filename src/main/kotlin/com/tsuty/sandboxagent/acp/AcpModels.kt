@@ -91,6 +91,9 @@ data class JsonRpcError(
         const val INVALID_PARAMS = -32602
         const val INTERNAL_ERROR = -32603
 
+        /** ACP: authentication is required before the request can be performed. */
+        const val AUTH_REQUIRED = -32000
+
         fun methodNotFound(method: String) = JsonRpcError(METHOD_NOT_FOUND, "Method not found: $method")
     }
 }
@@ -313,6 +316,8 @@ data class SessionCapabilities(
     @Serializable(with = FlexibleBooleanSerializer::class) val list: Boolean = false,
     @Serializable(with = FlexibleBooleanSerializer::class) val resume: Boolean = false,
     @Serializable(with = FlexibleBooleanSerializer::class) val delete: Boolean = false,
+    /** `systemPrompt` on `session/new` / `load` / `resume`; `{}` means the `append` mode (ACP v1.16). */
+    @Serializable(with = FlexibleBooleanSerializer::class) val systemPrompt: Boolean = false,
 )
 
 @Serializable
@@ -642,10 +647,30 @@ data class McpEnvVariable(
     val value: String,
 )
 
+/**
+ * Instructions of the client for a session (ACP v1.16). Only the `append` mode is ever sent: it
+ * adds to the agent's own instructions, while `override` would replace whatever tool guidance and
+ * safety notes they carry (see [append]).
+ */
+@Serializable
+data class SystemPrompt(
+    val mode: String,
+    val content: List<ContentBlock>,
+) {
+    companion object {
+        const val MODE_APPEND = "append"
+
+        /** [text] as one `text` block in the `append` mode; `null` for nothing to send. */
+        fun append(text: String?): SystemPrompt? =
+            text?.takeIf { it.isNotBlank() }?.let { SystemPrompt(MODE_APPEND, listOf(TextContentBlock(it))) }
+    }
+}
+
 @Serializable
 data class SessionNewParams(
     val cwd: String,
     val mcpServers: List<McpServer> = emptyList(),
+    val systemPrompt: SystemPrompt? = null,
 )
 
 @Serializable
@@ -653,6 +678,7 @@ data class SessionLoadParams(
     val sessionId: String,
     val cwd: String,
     val mcpServers: List<McpServer> = emptyList(),
+    val systemPrompt: SystemPrompt? = null,
 )
 
 @Serializable
@@ -839,6 +865,7 @@ data class SessionResumeParams(
     val sessionId: String,
     val cwd: String,
     val mcpServers: List<McpServer> = emptyList(),
+    val systemPrompt: SystemPrompt? = null,
 )
 
 @Serializable
@@ -935,13 +962,21 @@ data class SessionPromptParams(
     val prompt: List<ContentBlock>,
 )
 
-/** Reason the agent ended the turn. */
+/**
+ * Reason the agent ended the turn. [ERROR] and [AUTH_REQUIRED] are the plugin's own, not ACP's:
+ * they end a turn whose `session/prompt` failed with a JSON-RPC error, which has no stop reason.
+ */
 object StopReason {
     const val END_TURN = "end_turn"
     const val MAX_TOKENS = "max_tokens"
     const val MAX_TURN_REQUESTS = "max_turn_requests"
     const val REFUSAL = "refusal"
     const val CANCELLED = "cancelled"
+    const val ERROR = "error"
+    const val AUTH_REQUIRED = "auth_required"
+
+    /** The stop reason of a turn whose `session/prompt` failed with [error]. */
+    fun ofFailure(error: Throwable): String = if (error.isAuthRequired) AUTH_REQUIRED else ERROR
 
     fun presentableText(stopReason: String?): String = when (stopReason) {
         END_TURN -> "Turn finished"
@@ -949,6 +984,8 @@ object StopReason {
         MAX_TURN_REQUESTS -> "Stopped: request limit reached"
         REFUSAL -> "Stopped: the model refused to continue"
         CANCELLED -> "Cancelled"
+        ERROR -> "Stopped: error"
+        AUTH_REQUIRED -> "Stopped: the agent has to sign in"
         null -> "Turn finished"
         else -> "Stopped: $stopReason"
     }

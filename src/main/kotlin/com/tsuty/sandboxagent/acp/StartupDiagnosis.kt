@@ -78,10 +78,21 @@ object StartupDiagnosis {
     ): String = buildString {
         if (launcherProbe != null && launcherMissing(launcherProbe)) {
             append("Cannot start the agent: `$launcher` was not found in sandbox \"$sandboxName\". ")
-            append("Install it in the sandbox, or change the agent command.\n")
+            append(missingLauncherAdvice(launcher))
+            append("\n")
         }
         append("The agent exited with code $exitCode before the connection was established.")
         appendOutput(output, "Last agent output:")
+    }
+
+    /**
+     * What to do about a launcher the sandbox lacks. `npx` comes with Node.js, which some sandbox
+     * images no longer ship, so that case names Node.js rather than `npx` alone.
+     */
+    private fun missingLauncherAdvice(launcher: String): String = when (launcher.substringAfterLast('/')) {
+        "npx" -> "The sandbox has no Node.js: install Node.js (with npm, which provides `npx`) in the sandbox, " +
+            "or change the agent command."
+        else -> "Install it in the sandbox, or change the agent command."
     }
 
     /** `initialize` saw no output at all for the idle timeout. */

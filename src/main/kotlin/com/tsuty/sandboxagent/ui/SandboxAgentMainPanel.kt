@@ -410,6 +410,12 @@ class SandboxAgentMainPanel(
                 // The requests of a finished turn can no longer be answered.
                 chatLog.cancelPermissions()
             }
+            // The agent went quiet after working past its turn: its thought is filed away like at
+            // the end of a turn, while the answer it streamed stays open for a continuation.
+            SandboxAgentEvent.AfterTurnWorkPaused -> {
+                chatLog.appendThought(thinking.thought)
+                thinking.clear()
+            }
             SandboxAgentEvent.ReplayStarted -> replayingHistory = true
             // A replayed history ends without a stop reason: only fold the thought away, so the
             // strip above the prompt editor does not keep showing the replayed `Thinking`.

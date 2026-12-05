@@ -13,6 +13,7 @@ import com.intellij.ui.dsl.builder.bindIntValue
 import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.ui.dsl.builder.rows
 import javax.swing.DefaultComboBoxModel
 
 /** `Settings > Tools > Sandbox Agent Connector`. */
@@ -158,6 +159,21 @@ class SandboxAgentSettingsConfigurable(private val project: Project) : BoundConf
             row {
                 comment("Sent as the ACP <code>cwd</code> of <code>session/new</code>, e.g. /workspace. Empty uses the local project root.")
             }
+            row("System prompt (appended):") {
+                textArea()
+                    .rows(SYSTEM_PROMPT_ROWS)
+                    .align(AlignX.FILL)
+                    .bindText(settings::systemPrompt)
+            }
+            row {
+                comment(
+                    "Added to the instructions of the agent for every new session of this project, whichever " +
+                        "agent runs it. It is sent as the ACP <code>systemPrompt</code> in the <code>append</code> " +
+                        "mode, so the agent's own instructions are kept; an agent that does not take one is " +
+                        "started without, and the transcript says so. A session keeps the text it was created " +
+                        "with: a change applies to the sessions started afterwards.",
+                )
+            }
         }
 
         groupRowsRange("Workspace") {
@@ -207,6 +223,11 @@ class SandboxAgentSettingsConfigurable(private val project: Project) : BoundConf
     override fun apply() {
         super.apply()
         SandboxAgentSettingsBridge.apply(project)
+    }
+
+    private companion object {
+        /** Height of the system prompt field, in lines; it scrolls beyond. */
+        const val SYSTEM_PROMPT_ROWS = 5
     }
 
     private fun selectedSandboxType(): SandboxType =

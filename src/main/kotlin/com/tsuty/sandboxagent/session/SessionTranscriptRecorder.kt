@@ -113,6 +113,9 @@ class SessionTranscriptRecorder {
                 thought.setLength(0)
                 entries += TurnEndEntry
             }
+            // The agent stopped working after its turn had ended: its thought is filed away, as at
+            // the end of a turn, but the answer it streamed stays open for a continuation.
+            SandboxAgentEvent.AfterTurnWorkPaused -> fileThought()
             is SandboxAgentEvent.Error -> {
                 endAgentMessage()
                 entries += NoticeEntry(event.message, error = true)
@@ -213,6 +216,17 @@ class SessionTranscriptRecorder {
                 if (image == null) item else ToolCallContentBlock(image.copy(data = ""))
             },
         )
+    }
+
+    /**
+     * Files the thought of the work after a turn away, after the answer streamed so far — the
+     * transcript does the same, which closes that answer too. Nothing changes without a thought.
+     */
+    private fun fileThought() {
+        if (thought.isBlank()) return
+        endAgentMessage()
+        entries += ThoughtEntry(thought.toString().trim())
+        thought.setLength(0)
     }
 
     /** Closes the streaming agent message so the next chunk starts a new block. */

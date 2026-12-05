@@ -83,9 +83,41 @@ class StartupDiagnosisTest {
 
         assertEquals(
             "Cannot start the agent: `npx` was not found in sandbox \"my-sbx\". " +
-                "Install it in the sandbox, or change the agent command.\n" +
+                "The sandbox has no Node.js: install Node.js (with npm, which provides `npx`) in the sandbox, " +
+                "or change the agent command.\n" +
                 "The agent exited with code 127 before the connection was established.\n" +
                 "Last agent output:\nsh: npx: not found",
+            message,
+        )
+    }
+
+    @Test
+    fun `a missing npx named by its path still points at node`() {
+        val message = StartupDiagnosis.agentExited(
+            "my-sbx",
+            "/usr/local/bin/npx",
+            127,
+            ProbeResult(127, emptyList()),
+            emptyList(),
+        )
+
+        assertTrue(message.contains("The sandbox has no Node.js"), message)
+    }
+
+    @Test
+    fun `another missing launcher is asked to be installed`() {
+        val message = StartupDiagnosis.agentExited(
+            "my-sbx",
+            "uvx",
+            127,
+            ProbeResult(127, listOf("sh: uvx: not found")),
+            emptyList(),
+        )
+
+        assertEquals(
+            "Cannot start the agent: `uvx` was not found in sandbox \"my-sbx\". " +
+                "Install it in the sandbox, or change the agent command.\n" +
+                "The agent exited with code 127 before the connection was established.",
             message,
         )
     }
