@@ -15,6 +15,7 @@
       The plugin talks to the agent over stdio using the
       <a href="https://agentclientprotocol.com/">Agent Client Protocol (ACP v1)</a>, a JSON-RPC 2.0 based protocol,
       so any ACP-compatible agent (for example the Claude Code ACP adapter) can be used.
+      Checked against ACP release <code>v1.22.0</code> (<code>schema-v1.35.0</code>); unstable ACP features are not used.
     </p>
 
     <h3>Highlights</h3>

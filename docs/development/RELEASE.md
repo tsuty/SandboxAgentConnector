@@ -44,6 +44,9 @@ git log --oneline v<previous version>..HEAD
   stabilized feature, and update the release in §1 even when nothing changed for the plugin.
 - Make sure the ACP changes of this release (a new method, a newly handled update, a fixed deviation) are
   reflected in it.
+- Write the same ACP release and schema version into the ACP feature of `../../README.md` and the
+  description in `../../src/main/resources/META-INF/plugin.xml`, which repeat it for readers who never open
+  `AcpSupport.md`.
 
 ---
 
