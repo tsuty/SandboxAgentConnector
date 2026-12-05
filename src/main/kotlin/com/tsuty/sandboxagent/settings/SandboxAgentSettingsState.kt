@@ -63,6 +63,13 @@ class SandboxAgentSettingsState : PersistentStateComponent<SandboxAgentSettingsS
     var agentColors: MutableMap<String, String> = LinkedHashMap()
 
     /**
+     * The registry version of an agent the user asked not to be told of again, by the `id` of its
+     * registry entry (see [AgentUpdates.available]). Only that very version is skipped: the next
+     * one the registry ships is offered again.
+     */
+    var skippedAgentVersions: MutableMap<String, String> = LinkedHashMap()
+
+    /**
      * The agent the session snapshots written before they named their agent belong to (see
      * `SessionSnapshot.ownerAgentId`): the one agent this project ran when the plugin started
      * keeping it. Recorded once, by [loadState], and never changed afterwards.
@@ -152,6 +159,19 @@ class SandboxAgentSettingsState : PersistentStateComponent<SandboxAgentSettingsS
         val unique = entries.distinctBy { it.id }
         agents = unique.map { it.copy() }.toMutableList()
         defaultAgentId = defaultId.takeIf { id -> unique.any { it.id == id } } ?: unique.firstOrNull()?.id.orEmpty()
+    }
+
+    /**
+     * Replaces the enabled agent of the same id with [entry] — a newer version accepted outside
+     * the settings dialog; a no-op for an agent that is not enabled. A version skipped for it
+     * before has nothing left to skip.
+     */
+    fun replaceAgent(entry: AgentEntry) {
+        if (agents.isEmpty()) agents = enabledAgents().toMutableList()
+        val index = agents.indexOfFirst { it.id == entry.id }
+        if (index < 0) return
+        agents[index] = entry.copy()
+        skippedAgentVersions.remove(entry.id)
     }
 
     /** Stores the drawing of the enabled agent [agentId]; a no-op for one that is not enabled. */

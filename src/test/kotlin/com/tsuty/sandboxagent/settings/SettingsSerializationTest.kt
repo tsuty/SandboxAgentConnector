@@ -49,6 +49,12 @@ class SettingsSerializationTest {
         assertEquals(30, roundTrip(settings).acpLogRetentionDays)
     }
 
+    @Test
+    fun `a skipped agent version survives a round trip`() {
+        val settings = SandboxAgentSettingsState().apply { skippedAgentVersions["claude-acp"] = "0.30.0" }
+        assertEquals(mapOf("claude-acp" to "0.30.0"), roundTrip(settings).skippedAgentVersions)
+    }
+
     private fun roundTrip(settings: SandboxAgentSettingsState): SandboxAgentSettingsState {
         val element = XmlSerializer.serialize(settings.state)
         return SandboxAgentSettingsState().apply {

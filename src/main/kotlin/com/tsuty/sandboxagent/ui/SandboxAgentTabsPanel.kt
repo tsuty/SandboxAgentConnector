@@ -90,6 +90,9 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
     /** [Tab.id] → the chip rendered for it; rebuilt on every structural change ([renderTabStrip]). */
     private val chips = LinkedHashMap<Int, TabChip>()
 
+    /** Offers a newer version of the agent of every tab that opens. */
+    private val updateNotifier = AgentUpdateNotifier(project)
+
     private var selectedTab: Tab? = null
 
     /** Shown instead of a tab while there is none (see [RecentSessionsPanel]). */
@@ -222,6 +225,8 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
         cards.add(tab.panel, tab.id.toString())
         tab.service.connect()
         tab.service.addListener(SandboxAgentEventListener { event -> onEdt { onTabEvent(tab, event) } })
+        // While it connects, so a newer version is offered without holding the tab up.
+        tab.service.agentId?.let(updateNotifier::check)
         renderTabStrip()
         selectTab(tab)
         return tab

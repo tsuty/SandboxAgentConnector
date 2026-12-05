@@ -94,19 +94,32 @@ object AcpAgentRegistry {
         return agents.ifEmpty { fallbackAgents() }
     }
 
-    /** Cached for the IDE session: the registry is a static file and the settings dialog is reopened often. */
-    @Volatile
-    private var cached: List<AcpAgent>? = null
+    /**
+     * How long a downloaded registry is answered from memory. The settings dialog is reopened
+     * often and every tab that opens asks for it (see `AgentUpdateNotifier`), yet agents ship new
+     * versions often enough that an IDE running for days has to read it again to learn of them.
+     */
+    const val CACHE_TTL_MILLIS: Long = 60 * 60 * 1000L
 
-    /** Downloads and parses the registry; falls back to [fallbackAgents] when it is unreachable. */
+    private class Cached(val agents: List<AcpAgent>, val fetchedAt: Long)
+
+    @Volatile
+    private var cached: Cached? = null
+
+    /**
+     * Downloads and parses the registry, unless it was read less than [CACHE_TTL_MILLIS] ago.
+     * When it is unreachable, the last registry read is kept, and [fallbackAgents] stands in
+     * before there was one. Blocks on the network: never called on the EDT.
+     */
     fun load(): List<AcpAgent> {
-        cached?.let { return it }
+        val known = cached
+        if (known != null && System.currentTimeMillis() - known.fetchedAt < CACHE_TTL_MILLIS) return known.agents
         return try {
             parse(HttpRequests.request(ACP_REGISTRY_URL).productNameAsUserAgent().readString())
-                .also { cached = it }
+                .also { cached = Cached(it, System.currentTimeMillis()) }
         } catch (e: Exception) {
             log.warn("Cannot read the ACP agent registry from $ACP_REGISTRY_URL", e)
-            fallbackAgents()
+            known?.agents ?: fallbackAgents()
         }
     }
 
