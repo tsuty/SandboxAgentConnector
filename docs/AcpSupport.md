@@ -17,7 +17,7 @@ A feature also needs the agent: the plugin can only use what the agent declares 
 |---|---|
 | Protocol version | `1` (sent in `initialize`; an agent answering less than 1 is an error) |
 | Checked against | ACP release `v1.22.0` / `schema-v1.35.0` (2026-11-23), `schema/v1/schema.json` and `meta.json` |
-| Plugin version | 0.0.7 |
+| Plugin version | 0.0.8 |
 | Unstable features (`schema.unstable.json`) | Not implemented, see §7 |
 | ACP v2 (`schema-v2.0.0-alpha.*`) | Not implemented |
 

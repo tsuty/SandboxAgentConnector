@@ -77,6 +77,20 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>0.0.8</h3>
+    <ul>
+        <li>A turn that fails ends with <code>Stopped: error</code> instead of <code>Turn finished</code>, also in restored
+            sessions. An agent that has to sign in ends it with <code>Stopped: the agent has to sign in</code> and says
+            to log in inside the sandbox (<code>Open Sandbox Terminal</code>); the prompt is not sent again by itself.</li>
+        <li><code>System prompt (appended)</code> (<code>ACP Session</code> in the settings) is added to the instructions
+            of the agent for every new session of the project, for agents that take one; a notice says when the agent
+            does not. A restored session keeps the system prompt it was created with.</li>
+        <li>When a tab opens, a newer version of its agent in the ACP registry is offered in a balloon, with
+            <code>Update</code> and <code>Skip This Version</code>.</li>
+        <li>What the agent streams after its turn ended is saved and the project files are refreshed once it pauses,
+            and leaving a session saves its latest changes.</li>
+        <li>A sandbox without <code>npx</code> is reported as a sandbox without Node.js.</li>
+    </ul>
     <h3>0.0.7</h3>
     <ul>
         <li>Attached files are sent as links that the agent reads inside the sandbox, so the IDE no longer reads them.
