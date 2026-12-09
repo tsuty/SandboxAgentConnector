@@ -672,7 +672,7 @@ class TranscriptPanel(
         private val LOG = Logger.getInstance(TranscriptPanel::class.java)
 
         /** Longest a streamed chunk waits for its Markdown rendering. */
-        private const val STREAM_RENDER_MS = 500
+        private const val STREAM_RENDER_MS = 1000
 
         /** Option id of the `Cancel` button a request without any option of its own gets. */
         private const val CANCEL_OPTION = "__cancel"
