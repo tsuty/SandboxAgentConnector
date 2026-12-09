@@ -3,9 +3,11 @@ package com.tsuty.sandboxagent.settings
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.options.BoundConfigurable
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
+import com.intellij.openapi.ui.Messages
 import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
@@ -14,6 +16,9 @@ import com.intellij.ui.dsl.builder.bindSelected
 import com.intellij.ui.dsl.builder.bindText
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.dsl.builder.rows
+import com.tsuty.sandboxagent.acp.ProbeResult
+import com.tsuty.sandboxagent.acp.SandboxProcessManager
+import com.tsuty.sandboxagent.acp.SandboxVariables
 import javax.swing.DefaultComboBoxModel
 
 /** `Settings > Tools > Sandbox Agent Connector`. */
@@ -37,7 +42,7 @@ class SandboxAgentSettingsConfigurable(private val project: Project) : BoundConf
     // What was actually started is written to the IDE log instead (see `SandboxProcessManager`).
     // The one exception is an agent shipped as a pre-built binary, whose command is typed here
     // because nothing else can know it (see `AgentSelector`).
-    private val agentList = AgentListPanel()
+    private val agentList = AgentListPanel().apply { onClearCache = ::clearAgentCache }
 
     // Every section shares the grid of the panel (`groupRowsRange` instead of `group`), which is
     // what keeps the label column — and with it the left edge of every drop down, field and
@@ -223,6 +228,44 @@ class SandboxAgentSettingsConfigurable(private val project: Project) : BoundConf
     override fun apply() {
         super.apply()
         SandboxAgentSettingsBridge.apply(project)
+    }
+
+    /**
+     * Removes the download of [agent] from the sandbox of the stored settings, after asking: the
+     * tabs running it keep running what they started from, and should be reopened.
+     */
+    private fun clearAgentCache(agent: AcpAgent) {
+        val command = AgentCache.arguments(agent) ?: return
+        val config = settings.toSandboxConfig(agent)
+        val manager = SandboxProcessManager(
+            config,
+            SandboxVariables(project.name, project.basePath.orEmpty(), config.agentCommand),
+        )
+        val sandboxName = manager.sandboxName
+        val answer = Messages.showOkCancelDialog(
+            agentList,
+            "Remove the cached download of ${agent.name} from sandbox \"$sandboxName\"? It is installed again " +
+                "when the agent starts next. Tabs running it now keep running and should be reopened.",
+            "Clear Agent Cache",
+            "Clear Cache",
+            Messages.getCancelButton(),
+            Messages.getQuestionIcon(),
+        )
+        if (answer != Messages.OK) return
+        var result = ProbeResult(exitCode = null, output = emptyList())
+        ProgressManager.getInstance().runProcessWithProgressSynchronously(
+            { result = manager.run(command, AgentCache.TIMEOUT_SECONDS) },
+            "Clearing the Cached Download of ${agent.name}",
+            false,
+            project,
+            agentList,
+        )
+        val message = AgentCache.resultMessage(agent.name, sandboxName, result)
+        if (result.succeeded) {
+            Messages.showInfoMessage(agentList, message, "Clear Agent Cache")
+        } else {
+            Messages.showErrorDialog(agentList, message, "Clear Agent Cache")
+        }
     }
 
     private companion object {

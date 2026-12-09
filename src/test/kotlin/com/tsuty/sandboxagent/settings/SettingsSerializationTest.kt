@@ -55,6 +55,42 @@ class SettingsSerializationTest {
         assertEquals(mapOf("claude-acp" to "0.30.0"), roundTrip(settings).skippedAgentVersions)
     }
 
+    @Test
+    fun `the version an agent ran before its update survives a round trip`() {
+        val agent = AcpAgent(
+            id = "gemini",
+            name = "Gemini CLI",
+            packageName = "@google/gemini-cli@1.1.0",
+            args = listOf("--acp"),
+            version = "1.1.0",
+            previous = AgentDistribution("@google/gemini-cli@1.0.0", listOf("--acp", "--x"), "1.0.0"),
+        )
+        val settings = SandboxAgentSettingsState().apply { updateAgents(listOf(AgentEntry.of(agent)), "gemini") }
+        assertEquals(agent.previous, roundTrip(settings).agentById("gemini")?.agent()?.previous)
+    }
+
+    @Test
+    fun `a revert goes back to the previous version and skips the one left`() {
+        val updated = AcpAgent(
+            id = "gemini",
+            name = "Gemini CLI",
+            packageName = "@google/gemini-cli@1.1.0",
+            version = "1.1.0",
+            previous = AgentDistribution("@google/gemini-cli@1.0.0", version = "1.0.0"),
+        )
+        val settings = SandboxAgentSettingsState().apply { updateAgents(listOf(AgentEntry.of(updated)), "gemini") }
+
+        val reverted = settings.revertAgent("gemini")
+
+        assertEquals("1.0.0", reverted?.version)
+        val stored = settings.agentById("gemini")?.agent()
+        assertEquals("npx -y @google/gemini-cli@1.0.0", stored?.command)
+        assertNull(stored?.previous)
+        assertEquals("1.1.0", settings.skippedAgentVersions["gemini"])
+        assertNull(settings.revertAgent("gemini"))
+        assertNull(settings.revertAgent("unknown"))
+    }
+
     private fun roundTrip(settings: SandboxAgentSettingsState): SandboxAgentSettingsState {
         val element = XmlSerializer.serialize(settings.state)
         return SandboxAgentSettingsState().apply {

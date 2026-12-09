@@ -28,11 +28,19 @@ object AgentUpdates {
     }
 
     /**
-     * [entry] moved to [latest]. The drawing stays unless the registry entry now points at another
-     * file, which then has to be downloaded again (as [AgentListEdits.update] does).
+     * [entry] moved to [latest], keeping what it ran so far to go back to (see [reverted]). The
+     * drawing stays unless the registry entry now points at another file, which then has to be
+     * downloaded again (as [AgentListEdits.update] does).
      */
     fun updated(entry: AgentEntry, latest: AcpAgent): AgentEntry {
         val iconSvg = if (latest.iconUrl.orEmpty() == entry.iconUrl) entry.iconSvg else ""
-        return AgentEntry.of(latest, iconSvg)
+        return AgentEntry.of(entry.agent().updatedTo(latest), iconSvg)
     }
+
+    /**
+     * [entry] back on the version it ran before its last update, or `null` when there is none.
+     * Only what is started changes: the name and the drawing are the agent's, not a version's.
+     */
+    fun reverted(entry: AgentEntry): AgentEntry? =
+        entry.agent().reverted()?.let { AgentEntry.of(it, entry.iconSvg) }
 }

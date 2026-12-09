@@ -53,6 +53,10 @@ class AgentSelectorTest {
 
     private inline fun <reified T> AgentSelector.part(): T = parts.filterIsInstance<T>().single()
 
+    /** The button of the row that reads [text], or that starts with it (`Revert to <version>`). */
+    private fun AgentSelector.button(text: String): JButton =
+        parts.filterIsInstance<JButton>().single { it.text.startsWith(text) }
+
     /** The version of the selected entry, which is the first of the two quiet labels. */
     private val AgentSelector.versionLabel: JLabel get() = parts.filterIsInstance<JLabel>().first()
 
@@ -81,7 +85,7 @@ class AgentSelectorTest {
         val selector = laidOut()
         val combo = selector.part<JComboBox<*>>()
         val version = selector.versionLabel
-        val update = selector.part<JButton>()
+        val update = selector.button("Update")
 
         assertTrue(version.x >= combo.x + combo.width, "the version is not next to the drop down")
         assertTrue(update.x >= version.x + version.width, "the update button is not next to the version")
@@ -99,7 +103,7 @@ class AgentSelectorTest {
     fun `the update button is offered only for a newer version`() {
         val selector = AgentSelector()
         val pinned = AcpAgentRegistry.FALLBACK_AGENT.copy(version = "1.0.0")
-        val update = selector.part<JButton>()
+        val update = selector.button("Update")
 
         selector.setState(pinned)
         assertFalse(update.isVisible, "an agent the registry did not answer for is offered an update")
@@ -146,7 +150,7 @@ class AgentSelectorTest {
     @Test
     fun `a binary agent is never offered an update`() {
         val selector = AgentSelector()
-        val update = selector.part<JButton>()
+        val update = selector.button("Update")
         val version = selector.versionLabel
 
         selector.setState(binary)
@@ -174,5 +178,45 @@ class AgentSelectorTest {
             "Expects in the sandbox: AUGMENT_DISABLE_AUTO_UPDATE=1",
             selector.envLabel.text,
         )
+    }
+
+    /** An accepted update can be gone back on, which is what a version that does not start needs. */
+    @Test
+    fun `an accepted update can be reverted`() {
+        val selector = AgentSelector()
+        val pinned = AcpAgentRegistry.FALLBACK_AGENT.copy(packageName = "@agentclientprotocol/claude-agent-acp@1.0.0", version = "1.0.0")
+        val revert = selector.button("Revert")
+        selector.setState(pinned)
+        selector.setAgents(listOf(pinned.copy(packageName = "@agentclientprotocol/claude-agent-acp@1.1.0", version = "1.1.0")))
+        assertFalse(revert.isVisible, "an agent that was never updated offers a revert")
+
+        selector.button("Update").doClick()
+
+        assertEquals("1.1.0", selector.agent.version)
+        assertTrue(revert.isVisible)
+        assertEquals("Revert to 1.0.0", revert.text)
+
+        revert.doClick()
+
+        assertEquals(pinned, selector.agent)
+        assertFalse(revert.isVisible)
+    }
+
+    /** Clearing the cache is no setting: it is handed out at once, and only for a launcher that has one. */
+    @Test
+    fun `the cache is cleared for an npx agent only, and only where someone can do it`() {
+        val selector = AgentSelector()
+        val clear = selector.button("Clear Cache")
+        selector.setState(AcpAgentRegistry.FALLBACK_AGENT)
+        assertFalse(clear.isVisible, "offered without anyone to clear the cache")
+
+        val cleared = mutableListOf<AcpAgent>()
+        selector.onClearCache = { cleared += it }
+        assertTrue(clear.isVisible)
+        clear.doClick()
+        assertEquals(listOf(AcpAgentRegistry.FALLBACK_AGENT), cleared)
+
+        selector.setState(binary)
+        assertFalse(clear.isVisible, "a binary agent has nothing cached")
     }
 }

@@ -95,6 +95,7 @@ import com.tsuty.sandboxagent.session.SessionSnapshotStore
 import com.tsuty.sandboxagent.session.SessionTranscriptRecorder
 import com.tsuty.sandboxagent.session.SnapshotAgent
 import com.tsuty.sandboxagent.session.TranscriptEntry
+import com.tsuty.sandboxagent.settings.AgentCache
 import com.tsuty.sandboxagent.settings.AgentEntry
 import com.tsuty.sandboxagent.settings.SandboxAgentSettingsState
 import com.tsuty.sandboxagent.vfs.AgentWorkspaceGuard
@@ -329,7 +330,16 @@ sealed interface SandboxAgentEvent {
     /** A `notice` session update: [severity] is `info`, `warning`, `error` or anything else. */
     data class NoticeReceived(val severity: String?, val title: String, val description: String?) : SandboxAgentEvent
 
-    data class Error(val message: String, val throwable: Throwable? = null) : SandboxAgentEvent
+    /**
+     * [agentStartFailed] is set when the agent itself was started but did not come up with a
+     * session: its start, `initialize` or the first `session/new` failed. The sandbox was reached
+     * then, so a broken download of the agent or its version are worth suspecting.
+     */
+    data class Error(
+        val message: String,
+        val throwable: Throwable? = null,
+        val agentStartFailed: Boolean = false,
+    ) : SandboxAgentEvent
 }
 
 fun interface SandboxAgentEventListener {
@@ -699,7 +709,7 @@ class SandboxAgentService(
      * Attaches to an already running sandbox and starts the ACP session in the background;
      * returns immediately. The sandbox lifecycle itself is not managed by the plugin.
      */
-    fun connect(agentCommand: String = config.agentCommand): Job =
+    fun connect(agentCommand: String? = null): Job =
         scope.launch { connectSuspending(agentCommand) }
 
     /** `true` for the service of a Read Only tab (see [readOnlySource]). */
@@ -734,12 +744,14 @@ class SandboxAgentService(
      * Every check relies only on what all sandbox CLIs and all agents share; when one fails, the
      * message names the step and quotes what the CLI or the agent printed (see [StartupDiagnosis]).
      */
-    suspend fun connectSuspending(agentCommand: String = config.agentCommand) {
+    suspend fun connectSuspending(agentCommand: String? = null) {
         if (isReadOnly) return
         if (state == SessionState.CONNECTING || state == SessionState.READY) return
+        // Read before the command is: an update or a revert accepted since the tab opened is what
+        // a reconnect is meant to start.
         persistedConfig()?.let { config = it }
         setState(SessionState.CONNECTING, "Checking sandbox...")
-        val manager = SandboxProcessManager(config, variables(agentCommand))
+        val manager = SandboxProcessManager(config, variables(agentCommand ?: config.agentCommand))
         val logger = AcpTrafficLogger(PluginDataDirectories.logs(project))
         val acpClient = AcpClient(writeLine = { manager.writeLine(it) }, trafficLogger = logger)
         acpClient.onNotification = ::handleNotification
@@ -751,6 +763,7 @@ class SandboxAgentService(
         // failed start readable (see [startupFailureMessage]).
         val agentOutput = AgentOutputTail()
         val agentExitCode = AtomicReference<Int?>(null)
+        var agentStarted = false
         acpClient.onStdoutNoise = { agentOutput.append(it + "\n") }
         try {
             if (!withContext(Dispatchers.IO) { manager.sandboxCommandExists() }) {
@@ -768,6 +781,7 @@ class SandboxAgentService(
                 )
             }
             setState(SessionState.CONNECTING, "Starting agent...")
+            agentStarted = true
             manager.startAgent(object : SandboxProcessListener {
                 override fun onStdout(chunk: String) = acpClient.handleStdoutChunk(chunk)
 
@@ -816,9 +830,56 @@ class SandboxAgentService(
             log.warn("Failed to start the sandbox agent session", e)
             val message = startupFailureMessage(e, manager, agentOutput, agentExitCode.get())
             setState(SessionState.ERROR, message)
-            publish(SandboxAgentEvent.Error(message, e))
+            publish(SandboxAgentEvent.Error(message, e, agentStartFailed = agentStarted && e !is CancellationException))
             closeSession()
         }
+    }
+
+    /**
+     * Stops the agent of this tab and starts it again, with the agent entry the settings hold now
+     * — after a revert, the version gone back to. The session is left as [disconnect] leaves it.
+     */
+    fun reconnect(): Job = scope.launch {
+        restart(beforeStart = null)
+    }
+
+    /**
+     * Stops the agent of this tab, removes its download from the sandbox (see [AgentCache]) and
+     * starts it again, which installs it anew. A clean that fails ends in [SessionState.ERROR]
+     * with what the sandbox printed, and the agent is not started.
+     */
+    fun clearCacheAndReconnect(): Job = scope.launch {
+        restart(beforeStart = ::clearAgentCache)
+    }
+
+    /** [beforeStart] answers `false` when the agent is not to be started. */
+    private suspend fun restart(beforeStart: (suspend () -> Boolean)?) {
+        if (isReadOnly) return
+        val deleted = discardPristineSession()
+        closeSession(closeOnAgent = deleted == null)
+        if (beforeStart != null && !beforeStart()) return
+        // An earlier failure is what this restart answers: it must not keep the next start out.
+        if (state == SessionState.ERROR) setState(SessionState.DISCONNECTED)
+        connectSuspending()
+    }
+
+    private suspend fun clearAgentCache(): Boolean {
+        val agent = agent()?.agent() ?: return true
+        val command = AgentCache.arguments(agent) ?: return true
+        persistedConfig()?.let { config = it }
+        val manager = SandboxProcessManager(config, variables(config.agentCommand))
+        setState(SessionState.CONNECTING, "Clearing the cached download of ${agent.name}...")
+        val result = withContext(Dispatchers.IO) { manager.run(command, AgentCache.TIMEOUT_SECONDS) }
+        val message = AgentCache.resultMessage(agent.name, manager.sandboxName, result)
+        if (!result.succeeded) {
+            log.warn(message)
+            setState(SessionState.ERROR, message)
+            publish(SandboxAgentEvent.Error(message))
+            return false
+        }
+        log.info(message)
+        setState(SessionState.DISCONNECTED)
+        return true
     }
 
     /**
@@ -929,7 +990,8 @@ class SandboxAgentService(
             failWithConflict(e)
         } catch (e: Exception) {
             log.info("session/new failed; the session is created with the next prompt instead", e)
-            publish(SandboxAgentEvent.Error(sessionCreationFailureMessage(e), e))
+            // A sign-in the agent asks for is no broken install: neither a clean nor a revert helps.
+            publish(SandboxAgentEvent.Error(sessionCreationFailureMessage(e), e, agentStartFailed = authRequiredMessage(e) == null))
         }
     }
 

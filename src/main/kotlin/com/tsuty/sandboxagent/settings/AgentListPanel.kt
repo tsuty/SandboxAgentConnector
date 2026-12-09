@@ -98,6 +98,13 @@ class AgentListPanel : JPanel(BorderLayout()) {
         onValidationChanged = { takeSelectorEdit() }
     }
 
+    /** Removes the download of the agent given from the sandbox (see [AgentSelector.onClearCache]). */
+    var onClearCache: ((AcpAgent) -> Unit)?
+        get() = selector.onClearCache
+        set(value) {
+            selector.onClearCache = value
+        }
+
     /** Set while the color of the selected row is being shown, which is not a choice. */
     private var showingColor = false
 

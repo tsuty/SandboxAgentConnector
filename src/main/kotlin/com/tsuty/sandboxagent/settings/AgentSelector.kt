@@ -32,6 +32,11 @@ import javax.swing.event.DocumentEvent
  * is simply the one the registry ships today — what the command actually starts is not something
  * the plugin can read, let alone rewrite.
  *
+ * An accepted update keeps what ran before it ([AcpAgent.previous]), and `Revert to <version>`
+ * goes back to it, for a new version that does not start. `Clear Cache` removes the download of
+ * an `npx` / `uvx` agent from the sandbox at once (see [AgentCache]); being no setting, it is
+ * handed to [onClearCache] rather than kept until the dialog is applied.
+ *
  * The environment variables of a registry entry are shown as a hint and nothing more: the plugin
  * hands no environment to the sandbox, so they have to be set there beforehand (see [AcpAgent.env]).
  *
@@ -88,7 +93,18 @@ class AgentSelector(private val selectable: Boolean = true) : JPanel(VerticalLay
 
     private val updateButton = JButton("Update").apply {
         isVisible = false
-        addActionListener { latest?.let { adopt(it) } }
+        addActionListener { latest?.let { adopt(current.updatedTo(it)) } }
+    }
+
+    private val revertButton = JButton().apply {
+        isVisible = false
+        addActionListener { current.reverted()?.let { adopt(it) } }
+    }
+
+    private val clearCacheButton = JButton("Clear Cache").apply {
+        isVisible = false
+        toolTipText = "Remove the download of this agent from the sandbox; it is installed again when it starts next"
+        addActionListener { onClearCache?.invoke(current) }
     }
 
     /** Only shown for a `binary` entry, where the command is the one thing to know about it. */
@@ -116,6 +132,8 @@ class AgentSelector(private val selectable: Boolean = true) : JPanel(VerticalLay
         add(if (selectable) combo else nameLabel)
         add(versionLabel)
         add(updateButton)
+        add(revertButton)
+        add(clearCacheButton)
     }
 
     init {
@@ -140,6 +158,13 @@ class AgentSelector(private val selectable: Boolean = true) : JPanel(VerticalLay
      * installed on this component can re-evaluate.
      */
     var onValidationChanged: (() -> Unit)? = null
+
+    /** Removes the download of the agent given from the sandbox; `Clear Cache` is hidden without it. */
+    var onClearCache: ((AcpAgent) -> Unit)? = null
+        set(value) {
+            field = value
+            refresh()
+        }
 
     /**
      * The reason the selected agent cannot be started, or `null` when it can be. Only a `binary`
@@ -186,12 +211,12 @@ class AgentSelector(private val selectable: Boolean = true) : JPanel(VerticalLay
     private fun pick(agent: AcpAgent) {
         // Re-picking the entry that is already selected must not throw a typed command away: the
         // drop down reports every choice made in its popup, the one already selected included.
-        current = if (agent.id == current.id) agent.copy(customCommand = current.customCommand) else agent
+        current = if (agent.id == current.id) current.updatedTo(agent).copy(customCommand = current.customCommand) else agent
         latest = agent
         refresh()
     }
 
-    /** Accepts the version the registry ships for the agent that is already selected. */
+    /** Takes another version of the agent that is already selected: an update, or a revert. */
     private fun adopt(agent: AcpAgent) {
         current = agent
         refresh()
@@ -212,6 +237,11 @@ class AgentSelector(private val selectable: Boolean = true) : JPanel(VerticalLay
         }
         updateButton.isVisible = newer != null
         updateButton.toolTipText = newer?.let { "Start version ${it.version} from now on" }
+        val previous = current.previous?.takeIf { !custom }
+        revertButton.isVisible = previous != null
+        revertButton.text = "Revert to ${previous?.version?.ifBlank { null } ?: "Previous"}"
+        revertButton.toolTipText = previous?.let { "Start the version that ran before the last update again" }
+        clearCacheButton.isVisible = onClearCache != null && AgentCache.isSupported(current)
         commandField.isVisible = custom
         commandField.emptyText.text = described.commandHint
         updating = true

@@ -34,6 +34,14 @@ class SandboxCommandTest {
     }
 
     @Test
+    fun `an argument vector is passed on as is`() {
+        assertEquals(
+            listOf("sbx", "exec", "-i", "box", "sh", "-c", "echo \"$1\"; exit 0", "sh", "@scope/a b"),
+            SandboxCommand.arguments("sbx", " box ", listOf("sh", "-c", "echo \"$1\"; exit 0", "sh", "@scope/a b")),
+        )
+    }
+
+    @Test
     fun `an incomplete configuration is rejected`() {
         assertFailsWith<IllegalArgumentException> { SandboxCommand.arguments("  ", "box", "agent") }
         assertFailsWith<IllegalArgumentException> { SandboxCommand.arguments("sbx", "  ", "agent") }

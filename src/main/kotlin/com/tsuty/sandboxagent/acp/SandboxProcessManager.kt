@@ -61,14 +61,21 @@ object SandboxCommand {
     private const val TTY = "-t"
 
     fun arguments(sandboxCommand: String, sandboxName: String, agentCommand: String): List<String> =
-        exec(sandboxCommand, sandboxName, agentCommand, tty = false)
+        exec(sandboxCommand, sandboxName, toArguments(agentCommand), tty = false)
+
+    /**
+     * The attach shape around a command that is already an argument vector, passed on as is: one
+     * the plugin assembles itself (see `AgentCache`), whose arguments may hold spaces and quotes.
+     */
+    fun arguments(sandboxCommand: String, sandboxName: String, command: List<String>): List<String> =
+        exec(sandboxCommand, sandboxName, command, tty = false)
 
     /**
      * Argv of a terminal login: the very same attach shape, with a TTY added and the configured
      * login shell in place of the agent (see `LoginShells`).
      */
     fun terminalArguments(sandboxCommand: String, sandboxName: String, shellCommand: String): List<String> =
-        exec(sandboxCommand, sandboxName, shellCommand, tty = true)
+        exec(sandboxCommand, sandboxName, toArguments(shellCommand), tty = true)
 
     /**
      * [terminalArguments] as one command line. A terminal tab is a shell that is typed into, not
@@ -90,12 +97,11 @@ object SandboxCommand {
         "${sandboxCommand.trim()} $EXEC $INTERACTIVE \"${sandboxName.trim()}\" ${agentCommand.trim()}"
 
     /** `<cli> exec -i [-t] <name> <command>`, the one shape every offered sandbox CLI shares. */
-    private fun exec(sandboxCommand: String, sandboxName: String, command: String, tty: Boolean): List<String> {
+    private fun exec(sandboxCommand: String, sandboxName: String, arguments: List<String>, tty: Boolean): List<String> {
         val cli = sandboxCommand.trim()
         require(cli.isNotEmpty()) { "Sandbox type has no command" }
         val name = sandboxName.trim()
         require(name.isNotEmpty()) { "Sandbox name is empty" }
-        val arguments = toArguments(command)
         require(arguments.isNotEmpty()) { "Command to run in the sandbox is empty" }
         val flags = if (tty) listOf(INTERACTIVE, TTY) else listOf(INTERACTIVE)
         return listOf(cli, EXEC) + flags + name + arguments
@@ -167,6 +173,16 @@ class SandboxProcessManager(
     fun probeLauncher(): ProbeResult =
         probe(ParametersListUtil.join(listOf(launcher, LAUNCHER_PROBE_ARGUMENT)), LAUNCHER_PROBE_TIMEOUT_SECONDS)
 
+    /**
+     * Runs [command], an argument vector handed over as is, in the sandbox in place of the agent
+     * and waits at most [timeoutSeconds] for it (see `AgentCache`).
+     */
+    fun run(command: List<String>, timeoutSeconds: Long): ProbeResult {
+        val arguments = SandboxCommand.arguments(config.sandboxCommand, sandboxName, command)
+        log.info("[sbx exec] " + ParametersListUtil.join(arguments))
+        return probe(commandLine(arguments), timeoutSeconds)
+    }
+
     /** Starts `<cli> exec -i <name> ...` and wires the streams to [listener]. */
     fun startAgent(listener: SandboxProcessListener): OSProcessHandler {
         check(!isRunning) { "Agent process is already running" }
@@ -210,18 +226,23 @@ class SandboxProcessManager(
         val arguments = SandboxCommand.arguments(config.sandboxCommand, sandboxName, agentCommand)
         // The settings do not show it any more, so the log is where to read what was started.
         log.info("[sbx exec] " + SandboxCommand.display(config.sandboxCommand, sandboxName, agentCommand))
-        return GeneralCommandLine(arguments)
+        return commandLine(arguments)
+    }
+
+    private fun commandLine(arguments: List<String>): GeneralCommandLine =
+        GeneralCommandLine(arguments)
             .withWorkDirectory(variables.projectRoot)
             .withCharset(StandardCharsets.UTF_8)
-    }
 
     /**
      * Runs [command] through the attach command and waits at most [timeoutSeconds] for it. Its
      * stdin is closed right away, so a command that reads it sees the end instead of waiting.
      */
-    private fun probe(command: String, timeoutSeconds: Long): ProbeResult {
+    private fun probe(command: String, timeoutSeconds: Long): ProbeResult = probe(commandLine(command), timeoutSeconds)
+
+    private fun probe(commandLine: GeneralCommandLine, timeoutSeconds: Long): ProbeResult {
         val output = AgentOutputTail()
-        val handler = OSProcessHandler(commandLine(command))
+        val handler = OSProcessHandler(commandLine)
         handler.addProcessListener(object : ProcessListener {
             override fun onTextAvailable(event: ProcessEvent, outputType: Key<*>) {
                 if (!ProcessOutputType.isStdout(outputType) && !ProcessOutputType.isStderr(outputType)) return

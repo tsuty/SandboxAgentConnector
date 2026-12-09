@@ -174,6 +174,20 @@ class SandboxAgentSettingsState : PersistentStateComponent<SandboxAgentSettingsS
         skippedAgentVersions.remove(entry.id)
     }
 
+    /**
+     * Puts the enabled agent [agentId] back on the version it ran before its last update (see
+     * [AgentUpdates.reverted]) and returns it; `null` when it is not enabled or has nothing to go
+     * back to. The version left is skipped, so the update notification does not offer at once
+     * what was just undone; the settings dialog still offers it.
+     */
+    fun revertAgent(agentId: String): AgentEntry? {
+        val entry = agentById(agentId) ?: return null
+        val reverted = AgentUpdates.reverted(entry) ?: return null
+        replaceAgent(reverted)
+        if (entry.version.isNotBlank()) skippedAgentVersions[agentId] = entry.version
+        return reverted
+    }
+
     /** Stores the drawing of the enabled agent [agentId]; a no-op for one that is not enabled. */
     fun updateAgentIcon(agentId: String, iconUrl: String, iconSvg: String) {
         if (agents.isEmpty()) agents = enabledAgents().toMutableList()

@@ -58,7 +58,34 @@ data class AcpAgent(
      * Being registry data of the moment, it is not persisted and stays out of [isSameSelection].
      */
     val env: Map<String, String> = emptyMap(),
+    /**
+     * What ran before the last update was accepted, so it can be gone back to ([reverted]) when
+     * the new version does not start. `null` for an agent that was never updated, and for a
+     * [AgentLauncher.BINARY] entry, whose typed command pins no version to go back to.
+     */
+    val previous: AgentDistribution? = null,
 ) {
+    /** The package, arguments and version this entry starts. */
+    val distribution: AgentDistribution get() = AgentDistribution(packageName, args, version)
+
+    /**
+     * [latest] taken as the version to start from now on, with what this entry ran kept as
+     * [previous]. Taking the very same distribution again keeps the [previous] it had: there was
+     * nothing new to remember.
+     */
+    fun updatedTo(latest: AcpAgent): AcpAgent {
+        if (latest.launcher.isCustom || launcher.isCustom) return latest.copy(previous = null)
+        if (latest.distribution == distribution) return latest.copy(previous = previous)
+        return latest.copy(previous = distribution)
+    }
+
+    /** This entry back on [previous]; `null` when there is nothing to go back to. */
+    fun reverted(): AcpAgent? {
+        val back = previous ?: return null
+        if (launcher.isCustom) return null
+        return copy(packageName = back.packageName, args = back.args, version = back.version, previous = null)
+    }
+
     /** The command started inside the sandbox. */
     val command: String get() =
         if (launcher.isCustom) customCommand.trim() else launcher.commandOf(packageName, args)
@@ -70,3 +97,13 @@ data class AcpAgent(
      */
     fun isSameSelection(other: AcpAgent): Boolean = copy(env = emptyMap()) == other.copy(env = emptyMap())
 }
+
+/**
+ * What an `npx` / `uvx` agent starts: the package, which usually pins [version], and its arguments.
+ * The rest of a registry entry (name, description, drawing) describes the agent, not a version.
+ */
+data class AgentDistribution(
+    val packageName: String,
+    val args: List<String> = emptyList(),
+    val version: String = "",
+)

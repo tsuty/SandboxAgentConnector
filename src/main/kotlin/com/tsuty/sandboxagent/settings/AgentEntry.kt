@@ -31,6 +31,13 @@ data class AgentEntry(
     var name: String = "",
     var iconUrl: String = "",
     var iconSvg: String = "",
+    /**
+     * The distribution that ran before the last accepted update (see [AcpAgent.previous]), field
+     * by field like the current one; all empty when there is none.
+     */
+    var previousPackageName: String = "",
+    var previousArgs: String = "",
+    var previousVersion: String = "",
 ) {
     /** Name shown for the agent, which is the one of the registry entry until there is none. */
     fun nameOrDefault(): String = name.ifBlank { id.ifBlank { DEFAULT_AGENT_NAME } }
@@ -50,11 +57,14 @@ data class AgentEntry(
             name = nameOrDefault(),
             packageName = packageName,
             launcher = launcher,
-            args = args.split(' ').filter { it.isNotBlank() },
+            args = splitArgs(args),
             version = version,
             description = description,
             iconUrl = iconUrl.takeIf { it.isNotBlank() },
             customCommand = command,
+            previous = previousPackageName.takeIf { it.isNotBlank() }?.let {
+                AgentDistribution(it, splitArgs(previousArgs), previousVersion)
+            },
         )
     }
 
@@ -74,6 +84,11 @@ data class AgentEntry(
             name = agent.name,
             iconUrl = agent.iconUrl.orEmpty(),
             iconSvg = iconSvg,
+            previousPackageName = agent.previous?.packageName.orEmpty(),
+            previousArgs = agent.previous?.args.orEmpty().joinToString(" "),
+            previousVersion = agent.previous?.version.orEmpty(),
         )
+
+        private fun splitArgs(args: String): List<String> = args.split(' ').filter { it.isNotBlank() }
     }
 }

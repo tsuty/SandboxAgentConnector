@@ -72,4 +72,30 @@ class AgentUpdatesTest {
         settings.replaceAgent(AgentUpdates.updated(entry, latest))
         assertEquals(listOf("claude-acp"), settings.enabledAgents().map { it.id })
     }
+
+    @Test
+    fun `an accepted update keeps the version it replaces, which a revert goes back to`() {
+        val updated = AgentUpdates.updated(entry, latest)
+
+        assertEquals("1.1.0", updated.version)
+        assertEquals(AgentDistribution("@google/gemini-cli@1.0.0", listOf("--acp"), "1.0.0"), updated.agent().previous)
+        val reverted = AgentUpdates.reverted(updated)
+        assertEquals(installed, reverted?.agent())
+        assertEquals("<svg/>", reverted?.iconSvg)
+        assertNull(AgentUpdates.reverted(entry))
+    }
+
+    @Test
+    fun `taking the same version again keeps what ran before it`() {
+        val updated = AgentUpdates.updated(entry, latest)
+        assertEquals(updated.agent().previous, AgentUpdates.updated(updated, latest).agent().previous)
+    }
+
+    @Test
+    fun `a binary agent has nothing to go back to`() {
+        val binary = installed.copy(launcher = AgentLauncher.BINARY, customCommand = "/opt/agent")
+        val updated = binary.updatedTo(binary.copy(version = "2.0.0"))
+        assertNull(updated.previous)
+        assertNull(binary.copy(previous = installed.distribution).reverted())
+    }
 }

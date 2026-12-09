@@ -93,6 +93,8 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
     /** Offers a newer version of the agent of every tab that opens. */
     private val updateNotifier = AgentUpdateNotifier(project)
 
+    private val startFailureNotifier = AgentStartFailureNotifier(project)
+
     private var selectedTab: Tab? = null
 
     /** Shown instead of a tab while there is none (see [RecentSessionsPanel]). */
@@ -458,6 +460,7 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
             // answer of its own (Ph2 §2: every tab stays live in the background).
             is SandboxAgentEvent.PermissionRequested -> chips[tab.id]?.answerRequested(event.request)
             is SandboxAgentEvent.ElicitationRequested -> chips[tab.id]?.answerRequested(event.request)
+            is SandboxAgentEvent.Error -> if (event.agentStartFailed) startFailureNotifier.offer(tab.service)
             else -> Unit
         }
     }
