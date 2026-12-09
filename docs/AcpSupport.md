@@ -16,8 +16,8 @@ A feature also needs the agent: the plugin can only use what the agent declares 
 | Item | Value |
 |---|---|
 | Protocol version | `1` (sent in `initialize`; an agent answering less than 1 is an error) |
-| Checked against | ACP release `v1.22.0` / `schema-v1.35.0` (2026-11-23), `schema/v1/schema.json` and `meta.json` |
-| Plugin version | 0.0.8 |
+| Checked against | ACP release `v1.23.1` / `schema-v1.36.1` (2026-12-07), `schema/v1/schema.json` and `meta.json` |
+| Plugin version | 0.0.9 |
 | Unstable features (`schema.unstable.json`) | Not implemented, see §7 |
 | ACP v2 (`schema-v2.0.0-alpha.*`) | Not implemented |
 
@@ -59,6 +59,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `initialize` | Yes | Idle timeout instead of a hard deadline (first-run `npx` downloads). |
 | `authenticate` | By design | `authMethods` are only logged; authentication is done in the sandbox. |
 | `logout` | By design | Authentication is set up in the sandbox, and the IDE could not log in again. |
+| `auth/status` | No | Not sent, even when `agentCapabilities.auth.status` is declared; a sign-in the agent needs shows when `session/prompt` fails with `-32000`. |
 | `session/new` | Yes | `mcpServers` is always `[]` (by design): an MCP server of the IDE would run in the sandbox with what the IDE hands it, and the IDE's own MCP server would reach the host. `additionalDirectories` is not sent (by design): the IDE does not know the mounts of the sandbox, which are set up on its side. `systemPrompt` is the one of the project settings, in the `append` mode, when the agent declares `sessionCapabilities.systemPrompt` (otherwise a notice says it was not sent); `override` is never sent (by design): it would drop the tool guidance and safety notes of the agent. The value sent is recorded in the snapshot. |
 | `session/load` | Yes | When `loadSession` is declared. `systemPrompt` is the one recorded in the snapshot, not the current setting; none without a record. |
 | `session/resume` | Yes | When `sessionCapabilities.resume` is declared. `systemPrompt` as for `session/load`. |
@@ -81,6 +82,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `elicitation/create` | Partial | Form mode only; a form with a property the plugin cannot draw is refused with `-32602`. |
 | `elicitation/complete` | By design | Belongs to URL mode, which is not advertised. |
 | `$/cancel_request` | Yes | Withdraws a pending permission request or form. |
+| `auth/status_update` | No | Ignored and logged if received. |
 | `fs/*`, `terminal/*` | By design | Answered with `-32601` (method not found), as is any other unknown request. |
 
 ---
@@ -125,7 +127,7 @@ Any variant the plugin does not know is ignored and logged, never a decoding fai
 | Shown: `audio` | Partial | Shown as an `[audio <mime>]` placeholder. |
 | Tool call content: `content` / `diff` | Yes | Diffs open in the IDE diff viewer. |
 | Tool call content: `terminal` | By design | Only meaningful with the `terminal` client capability. |
-| Config option type `select` | Yes | Grouped options are flattened. `mode`, `model`, `thought_level` categories are recognized. |
+| Config option type `select` | Yes | Grouped options are flattened. `mode`, `model`, `thought_level` categories are recognized; any other option (e.g. `speed`, `model_config`) gets a selector of its own. |
 | Config option type `boolean` | Yes | A toggle in the prompt action bar; set with `type: "boolean"` and a JSON boolean. |
 | Stop reasons | Yes | `end_turn`, `max_tokens`, `max_turn_requests`, `refusal`, `cancelled`. A `session/prompt` that fails with a JSON-RPC error ends with the plugin's own `auth_required` (`-32000`) or `error`, after a line with the error; both are stored in the snapshot. |
 | System prompt content | Partial | One `text` block, `append` mode only. |
@@ -159,14 +161,16 @@ that only clarified wording are left out.
 | v1.16.0 | Client system prompt (`systemPrompt`) | Partial (`append` only; `override` by design) |
 | v1.20.0 | Plan operations (`plan` capability, `plan_update` / `plan_removed`) | No |
 | v1.20.0 | Subagent sessions (`subagents` capability, `subagent_update`, `session_message`, …) | No |
+| v1.23.0 | Authentication status (`auth.status` capability, `auth/status`, `auth/status_update`) | No |
+| v1.23.0 | `speed` config option category | Yes (as an option without a fixed slot) |
 
 ---
 
 ## 7. Unstable features
 
-Nothing of `schema.unstable.json` is implemented. As of v1.22.0 that includes, among others:
+Nothing of `schema.unstable.json` is implemented. As of v1.23.1 that includes, among others:
 `session/fork`, `session/options`, `session/archive` / `session/unarchive`, `session/status`,
-`session/set_title`, `providers/*`, `auth/status` / `auth/status_update`,
+`session/set_title`, `providers/*`, `quota/status` / `quota/status_update`,
 `prompt_suggestions_update`, `cursor_update`, `mcp/message`, and the proxy methods
 `proxy/initialize` / `proxy/successor`. An unstable feature is looked at once it is stabilized.
 

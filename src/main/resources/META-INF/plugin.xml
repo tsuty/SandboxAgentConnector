@@ -15,7 +15,7 @@
       The plugin talks to the agent over stdio using the
       <a href="https://agentclientprotocol.com/">Agent Client Protocol (ACP v1)</a>, a JSON-RPC 2.0 based protocol,
       so any ACP-compatible agent (for example the Claude Code ACP adapter) can be used.
-      Checked against ACP release <code>v1.22.0</code> (<code>schema-v1.35.0</code>); unstable ACP features are not used.
+      Checked against ACP release <code>v1.23.1</code> (<code>schema-v1.36.1</code>); unstable ACP features are not used.
     </p>
 
     <h3>Highlights</h3>
@@ -77,6 +77,16 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>0.0.9</h3>
+    <ul>
+        <li><code>Clear Cache</code> in the settings removes the download of the agent from the sandbox, for an agent whose
+            cached install is broken. After an accepted update, <code>Revert to &lt;version&gt;</code> goes back to the
+            version it replaced.</li>
+        <li>When an agent starts but does not open a session, a balloon offers <code>Clear Cache and Reconnect</code>
+            and, after an update, <code>Revert to &lt;version&gt; and Reconnect</code>.</li>
+        <li>A reconnect starts the agent as the settings hold it then, not as the tab was opened with.</li>
+        <li>Streamed answers are rendered as Markdown at most once a second, which makes them flicker less.</li>
+    </ul>
     <h3>0.0.8</h3>
     <ul>
         <li>A turn that fails ends with <code>Stopped: error</code> instead of <code>Turn finished</code>, also in restored
