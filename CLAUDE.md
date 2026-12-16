@@ -18,7 +18,7 @@ before touching ACP message handling, session restoration, or settings). `docs/A
 ACP feature support matrix — update it whenever ACP handling changes. Also useful:
 `docs/development/TRANSCRIPT_WEBVIEW.md` (JCEF host↔web protocol and security boundary) and
 `docs/development/ICONS.md` (icon inventory/drawing conventions) and
-`docs/development/REMOTE_CONTROL_API.md` (proposed API for remote-controlling the chats from another plugin).
+`docs/development/REMOTE_CONTROL_API.md` (the API through which another plugin remote-controls the chats).
 
 ## Build, Test & Run Commands
 
@@ -81,11 +81,20 @@ Package root: `com.tsuty.sandboxagent`, under `src/main/kotlin/...` (tests mirro
   allow list under a strict CSP). `PlainTextTranscriptView` is the fallback when
   `JBCefApp.isSupported()` is false (permission requests can't be answered there). Read
   `docs/development/TRANSCRIPT_WEBVIEW.md` before changing anything in the host↔web boundary.
+- **`remote/`** — The API another plugin remote-controls the chats through: `SandboxAgentRemoteControl`
+  (public, `@ApiStatus.Experimental`; sessions, tabs, transcript subscriptions, prompts, `Stop`, card answers),
+  `SandboxAgentRemoteControlImpl` (application service; open sessions, the indicator topic, tab change notices),
+  `RemoteControlSessionImpl` (input checks and the audit log), `RemoteEventPump` (bounded, ordered delivery off the
+  EDT) and `ToolWindowRemoteTarget` (acts on the tabs on the EDT). It opens no port: reaching remote users is the
+  calling plugin's job.
 - **`actions/`** — Registered IDE actions (`SendPromptAction`/`InsertNewlineAction` bound to
   Enter/Shift+Enter via Keymap, terminal/settings entries in the tool window's Options gear menu).
 
 ### Key architectural invariants worth knowing before changing behavior
 
+- Whatever comes in through the remote control API is input from outside: only answers to the agent, prompts and
+  `Stop` are taken, and an answer that does not fit its card is refused without touching the request. Every prompt
+  goes through `SandboxAgentService.trySendPrompt`, so the IDE and a remote user never start two turns at once.
 - The plugin advertises `fs.readTextFile`, `fs.writeTextFile` and `terminal` client capabilities as all
   `false`, and never sends real environment/secrets to the sandbox — full isolation is the point.
 - The attach/agent command is always built as an argument vector and executed directly, never through a

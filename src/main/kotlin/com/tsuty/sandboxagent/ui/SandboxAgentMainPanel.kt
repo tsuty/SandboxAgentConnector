@@ -25,6 +25,7 @@ import com.tsuty.sandboxagent.acp.SessionModeState
 import com.tsuty.sandboxagent.acp.SessionModelState
 import com.tsuty.sandboxagent.acp.StopReason
 import com.tsuty.sandboxagent.acp.ToolCall
+import com.tsuty.sandboxagent.remote.RemoteResult
 import com.tsuty.sandboxagent.service.PermissionRequest
 import com.tsuty.sandboxagent.service.SandboxAgentEvent
 import com.tsuty.sandboxagent.service.SandboxAgentEventListener
@@ -39,6 +40,7 @@ import com.tsuty.sandboxagent.session.ThoughtEntry
 import com.tsuty.sandboxagent.session.ToolCallEntry
 import com.tsuty.sandboxagent.session.TurnEndEntry
 import com.tsuty.sandboxagent.session.UserMessageEntry
+import com.tsuty.sandboxagent.ui.transcript.TranscriptAction
 import com.tsuty.sandboxagent.ui.transcript.TranscriptPanel
 import com.tsuty.sandboxagent.vfs.AgentWorkspaceGuard
 import java.awt.BorderLayout
@@ -381,13 +383,50 @@ class SandboxAgentMainPanel(
         }
         chips.applyAutoAttach()
         val context = chips.contextItems()
+        // Refused when a prompt sent from elsewhere (a remote control) got there first: the text
+        // and the chips stay, so nothing typed is lost.
+        if (!service.trySendPrompt(text, context)) return false
         promptInput.clearInput()
         chips.clearAll()
         // The prompt and its answer belong at the bottom edge: a reader who had scrolled up into
         // the history is taken back down, and the transcript follows the new turn from there on.
         chatLog.scrollToBottom()
-        service.sendPrompt(text, context)
         return true
+    }
+
+    // ------------------------------------------------------------------ remote control
+
+    /** The transcript of this tab, which a remote control follows (see `SandboxAgentRemoteControl`). */
+    internal val transcript: TranscriptPanel get() = chatLog
+
+    /**
+     * Sends a prompt that came from outside the IDE: the text alone, as typed — no attachment and
+     * no auto-attached context — and without touching what is typed in the prompt editor here.
+     */
+    internal fun sendRemotePrompt(text: String): RemoteResult {
+        if (readOnly || service.state != SessionState.READY) return RemoteResult.NOT_READY
+        if (service.isTurnRunning || !service.trySendPrompt(text)) return RemoteResult.TURN_RUNNING
+        chatLog.scrollToBottom()
+        return RemoteResult.DONE
+    }
+
+    /** Stops the running turn on behalf of a remote control, as `Stop` does. */
+    internal fun cancelRemoteTurn(): RemoteResult {
+        if (readOnly || service.state != SessionState.READY) return RemoteResult.NOT_READY
+        if (!service.isTurnRunning) return RemoteResult.NO_TURN
+        service.cancelPrompt()
+        return RemoteResult.DONE
+    }
+
+    /** Answers a card on behalf of a remote control (see [TranscriptPanel.answerRemotely]). */
+    internal fun answerRemotely(action: TranscriptAction): RemoteResult {
+        if (readOnly) return RemoteResult.NOT_READY
+        return when (val answer = chatLog.answerRemotely(action)) {
+            TranscriptPanel.RemoteAnswer.Answered -> RemoteResult.DONE
+            TranscriptPanel.RemoteAnswer.AlreadyAnswered -> RemoteResult.ALREADY_ANSWERED
+            TranscriptPanel.RemoteAnswer.Invalid -> RemoteResult.INVALID
+            is TranscriptPanel.RemoteAnswer.Prompt -> sendRemotePrompt(answer.text)
+        }
     }
 
     private fun handleEvent(event: SandboxAgentEvent) {

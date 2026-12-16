@@ -220,6 +220,11 @@
         <projectService serviceImplementation="com.tsuty.sandboxagent.session.LastSelectorsStore"/>
         <projectService serviceImplementation="com.tsuty.sandboxagent.vfs.AgentWorkspaceGuard"/>
 
+        <!-- The API another plugin remote-controls the chats through (see
+             docs/development/REMOTE_CONTROL_API.md); opens no port of its own. -->
+        <applicationService serviceInterface="com.tsuty.sandboxagent.remote.SandboxAgentRemoteControl"
+                            serviceImplementation="com.tsuty.sandboxagent.remote.SandboxAgentRemoteControlImpl"/>
+
         <!-- Locks the workspace in the IDE while the agent runs a turn; the sandbox keeps writing. -->
         <writingAccessProvider implementation="com.tsuty.sandboxagent.vfs.AgentWritingAccessProvider"/>
 

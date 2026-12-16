@@ -69,6 +69,12 @@ data class ElicitationAction(val id: String, val action: String, val content: Js
 /** Parsing of the actions, so a document that speaks an older protocol cannot break the host. */
 object TranscriptProtocol {
 
+    /**
+     * Version of the events and actions as a document outside the IDE sees them (a remote
+     * control, see `RemoteTranscriptAssets`): raised whenever either changes incompatibly.
+     */
+    const val VERSION: Int = 1
+
     val json: Json = Json {
         encodeDefaults = true
         ignoreUnknownKeys = true

@@ -281,6 +281,16 @@ Sessions are managed across two layers: the agent-side context and the IDE-side 
   * **Preview**: the first transcript entry of the selected file that contains the query is pretty printed as JSON (or, when no entry matches, the matching top-level field such as `title`). Strings keep their JSON escapes, so what is shown is what was matched; a line longer than 160 characters keeps its key and the part around the match, cut with `…`. Every match is highlighted with the editor search result color and the preview scrolls to the first one. It is read off the EDT, and a preview overtaken by a newer selection is dropped. A file that cannot be parsed falls back to a one-line snippet around the match.
   * **Opening a result**: a `.json` result is opened with the agent it belongs to. It is restored in the active tab when that tab runs this agent and is `Ready`; otherwise a new tab of that agent is added and the session is restored once it has connected. When the agent is not enabled, it opens in a Read Only tab. A `.backup` / `.deleted` / `.deleted-backup` result always opens in a Read Only tab.
 
+
+### 4.5. Remote Control by Another Plugin
+The chats can be operated from outside the IDE through **another plugin**: this plugin offers that plugin an API (`SandboxAgentRemoteControl`, an application service, `@ApiStatus.Experimental`) and opens no port itself, so installing it alone changes nothing about what the IDE exposes. The design is documented in [docs/development/REMOTE_CONTROL_API.md](development/REMOTE_CONTROL_API.md).
+* **What it offers**: the open projects and their connected tabs (title, agent, connection state, whether a turn runs, whether an answer is awaited; Read Only tabs are left out), the transcript of a tab (the whole transcript first, then every change, as the events the transcript document takes), sending a prompt (text only, as typed: no attachment, no auto-attached context), `Stop`, answering permission cards, forms and the `Send` of a choice list, and the bundled transcript document (style sheet, script, icons). The history, a new session, Mode / Model and every other selector, files, links and the clipboard are not reachable through it.
+* **Who a remote user is**: whoever the calling plugin lets in has the same power as the user at the IDE — answering a permission card lets the agent write to the workspace. The API is not a security boundary (plugins share the JVM); deciding who may operate the chats is the calling plugin's responsibility.
+* **Input checks**: everything that comes in is treated as input from outside. An action other than an answer to the agent is refused; a permission answer naming an option the card does not have, or form values that do not fit its schema, are refused and leave the card waiting (the bundled document's own invalid answer cancels the request instead); a choice list must name a block that offers choices; prompts are refused when empty or longer than 100,000 characters.
+* **One turn at a time**: a prompt sent from the tool window and one sent remotely cannot both start a turn. The second is refused (a remote one with `TURN_RUNNING`; one typed in the IDE stays in the prompt editor with its chips), and the tool window follows a turn started remotely like its own (`Send` turns into `Stop`).
+* **Indicator**: while another plugin holds a remote control session, every tool window shows `Remote control: <name> (<plugin name>)` with an information icon under its tab strip.
+* **Audit**: starting and ending a session and every action taken through it (prompt, `Stop`, answer) are written to the IDE log with the id of the calling plugin, the project and the tab, and the outcome. Prompt text is not written there; the ACP traffic log records what reached the agent (§6.3).
+
 ---
 
 ## 5. Plugin Settings
@@ -366,6 +376,7 @@ which is what makes the behaviour of a connection predictable.
   * `VfsUtil.markDirtyAndRefresh` / `LocalFileSystem`: Asynchronous recursive refresh of sandbox-modified files
   * `WritingAccessProvider`: Workspace read-only locking during turns
   * `PersistentStateComponent`: Per-project settings and session metadata persistence
+  * `PluginAwareClassLoader` / application message bus: naming the plugin behind a remote control session and telling the tool windows about it (see §4.5)
 
 ### 6.2. Runtime & Implementation Considerations (Docker Sandboxes / npx)
 * **Initial Launch Timeout**: Because initial runs trigger package downloads via `npx`, which may take minutes on a slow line, waiting for the `initialize` response has no deadline at all: it ends on an **idle timeout** instead (default 180 seconds, configurable as `initializeIdleTimeoutSeconds`, see §5). Any output on `stdout` or `stderr` resets the measurement, so a download that keeps progressing is never cut off and only a truly unresponsive agent fails (regular requests keep their 120 second deadline).

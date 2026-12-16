@@ -1,6 +1,8 @@
 # Remote Control API — Design Note
 
-Status: proposed, not implemented. [Specification.md](../Specification.md) is updated when it is.
+Status: the API and the changes of this plugin are implemented (phases 1 and 2 of §10, package
+`com.tsuty.sandboxagent.remote`, §4.5 of [Specification.md](../Specification.md)); the companion
+plugin is not.
 Scope: an API of this plugin through which **another plugin** remote-controls the chats open in the
 tool window, and what this plugin changes to offer it. The plugin that uses it (the first one is a
 companion that lets a smartphone on the same LAN operate the chats) is described here only as far
@@ -90,22 +92,30 @@ interface SandboxAgentRemoteControl {
     /**
      * Starts remote control on behalf of the calling plugin. Until the session is closed (or
      * [parent] is disposed) the tool window shows that the chats can be operated remotely.
+     * Throws `IllegalStateException` when [parent] is already disposed.
      */
     fun open(consumer: RemoteControlConsumer, parent: Disposable): RemoteControlSession
+
+    companion object {
+        const val API_VERSION: Int = 1
+        fun getInstance(): SandboxAgentRemoteControl
+    }
 }
 
 interface RemoteControlConsumer {
     /** Shown in the tool window, e.g. "Smartphone on the same LAN". */
     val displayName: String
-    /** Projects or tabs were opened, closed, renamed or changed state. */
+    /** Projects or tabs were opened, closed, renamed or changed state; on a background thread. */
     fun onTabsChanged()
 }
 ```
 
 Everything else is reached through the `RemoteControlSession`, so nothing can be done without an
 open session, and closing it (or disposing `parent`) ends every subscription it made. The plugin
-behind a session is found with `PluginManager.getPluginByClass(consumer.javaClass)` for the
+behind a session is found with the class loader of the consumer (`PluginAwareClassLoader.pluginDescriptor`) for the
 indicator and the audit log. Several sessions may be open at once (one per consumer).
+`onTabsChanged` is called at most once per 200 ms: a turn that starts changes several things of a
+tab at once, and asking for the tabs once is enough.
 
 ### 5.2. Projects and tabs
 
@@ -113,7 +123,7 @@ indicator and the audit log. Several sessions may be open at once (one per consu
 interface RemoteControlSession : Disposable {
     fun projects(): List<RemoteProject>
     fun tabs(projectId: String): List<RemoteTab>
-    fun subscribe(tab: RemoteTabRef, listener: RemoteTranscriptListener): Disposable
+    fun subscribe(tab: RemoteTabRef, listener: RemoteTranscriptListener): Disposable?  // null: no such tab
     fun sendPrompt(tab: RemoteTabRef, text: String): RemoteResult
     fun cancelTurn(tab: RemoteTabRef): RemoteResult
     fun perform(tab: RemoteTabRef, actionJson: String): RemoteResult
@@ -128,7 +138,7 @@ data class RemoteTab(
     val ref: RemoteTabRef,
     val title: String,
     val agentName: String,
-    val state: String,            // Disconnected / Connecting / Ready / Error
+    val state: RemoteTabState,    // DISCONNECTED / CONNECTING / READY / ERROR
     val turnRunning: Boolean,
     val awaitingAnswer: Boolean,  // a permission card or form waits, as the tab chip marks it
 )
@@ -140,6 +150,10 @@ data class RemoteTab(
   Only tabs out.
 * The types are plain data on purpose: no `Project`, `SandboxAgentService` or Swing type crosses
   the API, so the consumer is not tied to the inside of this plugin.
+* The project id is `Project.getLocationHash()`.
+* Every method may be called from any thread that holds no read or write action. The work is
+  done on the EDT, where the tabs live, in any modality: a remote user is not in front of a dialog
+  the IDE may be showing, and nothing done here touches the documents of the project.
 
 ### 5.3. Transcript
 
@@ -147,6 +161,8 @@ data class RemoteTab(
 fun interface RemoteTranscriptListener {
     /** A batch of events, encoded as the tool window's document receives them. */
     fun onEvents(json: String)
+    /** The subscription ended on its own: TAB_CLOSED or FELL_BEHIND. */
+    fun onClosed(reason: RemoteSubscriptionEnd) {}
 }
 ```
 
@@ -156,9 +172,14 @@ fun interface RemoteTranscriptListener {
   them to the bundled script (`window.transcript.apply`) without reading them. The event classes
   stay internal to this plugin and can change together with the script.
 * `ToastEvent`s are not sent (they confirm actions of the host, such as a copy).
-* Delivery is ordered per subscription and never runs on the EDT. Each subscription has a bounded
-  queue; a consumer that falls behind is dropped with a final notice, and subscribing again starts
-  with the whole transcript — the same way a phone that reconnects catches up.
+* Delivery is ordered per subscription, one batch at a time, and never runs on the EDT: the
+  events of 50 ms go out as one batch, so a streamed answer is not one call per chunk.
+* Each subscription has a bounded queue (20,000 events). A consumer that falls behind is dropped
+  with `onClosed(FELL_BEHIND)`, and subscribing again starts with the whole transcript — the same
+  way a phone that reconnects catches up. The batch that arrives while nothing waits is always
+  taken, so the whole transcript a subscription starts with is never refused for its size.
+* A closed tab (or project) ends its subscriptions with `onClosed(TAB_CLOSED)`. A subscription the
+  consumer disposes itself, or that ends with its session, is not reported.
 
 ### 5.4. Transcript document
 
@@ -181,8 +202,8 @@ Taking them from this plugin at runtime keeps the drawing and the events of the 
   `PermissionAction`, `ElicitationAction` and `SubmitChoicesAction` (in the JSON of
   `TranscriptProtocol`). Every other action (`OpenFile`, `OpenDiff`, `OpenUrl`, `OpenAttachment`,
   `CopyBlock`, `CopyText`, `Ready`) is refused.
-* Results are a closed set the consumer can show: `Done`, `TurnRunning`, `NotReady`, `Empty`,
-  `TabGone`, `AlreadyAnswered`, `Invalid`.
+* Results are a closed set the consumer can show (`RemoteResult`): `DONE`, `TURN_RUNNING`,
+  `NO_TURN` (nothing to stop), `NOT_READY`, `EMPTY`, `TAB_GONE`, `ALREADY_ANSWERED`, `INVALID`.
 * When the IDE and a remote user answer the same card, the first answer wins and the other gets
   `AlreadyAnswered`; both documents show the outcome, as the resolved card is an ordinary event.
 
@@ -190,17 +211,25 @@ Taking them from this plugin at runtime keeps the drawing and the events of the 
 
 ### 6.1. The event log moves up
 
-The log a document is replayed from is kept inside `JcefTranscriptView` today, and the plain text
-fallback has none. It moves into `TranscriptPanel` (one log per tab, with the same rules of what a
-newer event makes stale), and both the view and the subscriptions of §5.3 read from it. The
-behaviour of the tool window does not change.
+The log a document is replayed from was kept inside `JcefTranscriptView`, and the plain text
+fallback had none. The rules of what a newer event makes stale now live in `TranscriptEventLog`,
+and `TranscriptPanel` keeps a log of its own that the subscriptions of §5.3 start from
+(`TranscriptPanel.subscribe`); every event of a transcript goes through one `post` that records
+it, hands it to the subscribers and to the view. The browser view keeps its log too, since it is
+also its queue; both hold the same immutable events, so the second log only costs a list. A
+transcript drawn as plain text can be followed as well. The behaviour of the tool window does
+not change.
 
 ### 6.2. One turn at a time, wherever it was sent from
 
-`SandboxAgentMainPanel.submitPrompt` checks `isTurnRunning` and `sendPrompt` sets the flag later,
-in a coroutine, so two senders could both pass. The service gets an atomic `trySendPrompt` that
-claims the turn first and is used by the tool window and the API alike. A remote prompt during a
-turn gets `TurnRunning`. The tool window already follows a turn it did not start (it reacts to
+`SandboxAgentMainPanel.submitPrompt` checked `isTurnRunning` and `sendPrompt` set the flag later,
+in a coroutine, so two senders could both pass. The service has `trySendPrompt`, used by the tool
+window and the API alike: it takes a claim (a token in an `AtomicReference`) before it looks at
+the turn, and the claim is handed over once the turn runs — a second sender either finds the claim
+taken or the turn running. The claim is released when the prompt ends without a turn, and only
+its own token is released, so the claim of the next prompt is never dropped by an earlier one. A
+remote prompt during a turn gets `TURN_RUNNING`; a prompt typed in the IDE that lost the race
+stays in the prompt editor with its chips. The tool window already follows a turn it did not start (it reacts to
 `TurnStarted` / `TurnFinished`), so its `Send` button turns into `Stop` for a remote turn as well.
 
 ### 6.3. Remote prompts
@@ -216,14 +245,18 @@ turn as usual. The prompt is drawn in the transcript like any other.
   not for input from outside.
 * A form answer that fails the schema the host kept is refused as `Invalid` and leaves the form
   open, instead of answering `cancel`.
-* A choice list is answered only while it is still open.
-* Empty prompts and prompts longer than a fixed limit are refused.
+* A choice list is sent only when its id names a block of the transcript that offers choices; it
+  is then a prompt like any other (refused while a turn runs). The host does not know which lists
+  a document already sent, so the same list may be sent again, as in the IDE.
+* Empty prompts (`EMPTY`) and prompts longer than 100,000 characters (`INVALID`) are refused.
 
 ### 6.5. Indicator
 
-While a control session is open, every tool window of the IDE shows a line naming the consumer
-(for example `Remote control: Smartphone on the same LAN (Sandbox Agent Remote)`). It goes away
-when the last session closes. Where exactly it is drawn is decided when it is implemented.
+While a control session is open, every tool window of the IDE shows a line under its tab strip,
+with an information icon, naming every consumer and its plugin (for example
+`Remote control: Smartphone on the same LAN (Sandbox Agent Remote)`); its tooltip says what a
+remote user can do. It goes away when the last session closes. The service publishes the change
+on an application topic (`SandboxAgentRemoteControlImpl.Listener`).
 
 ### 6.6. Audit
 
@@ -264,15 +297,12 @@ What the companion plugin has to do; it gets a design note of its own:
 * Whether a prompt sent remotely should be marked as such in the transcript and the snapshot.
 * Whether `RemoteControlConsumer.onTabsChanged` is enough, or the tab state should be pushed with
   the change instead of being asked for again.
-* Where the indicator of §6.5 goes (a banner over the tabs, the status label, the tool window
-  title).
 
 ## 10. Phases
 
-1. This plugin: the event log of §6.1, `trySendPrompt` of §6.2, the input checks of §6.4 — useful
-   on their own and without any API yet.
-2. This plugin: the API of §5 with the indicator and the audit log, and tests against a fake
-   consumer.
+1. Done — this plugin: the event log of §6.1, `trySendPrompt` of §6.2, the input checks of §6.4.
+2. Done — this plugin: the API of §5 with the indicator and the audit log, and tests against a fake
+   target and fake consumers (`src/test/kotlin/.../remote/`).
 3. The companion plugin, with its own design note.
 4. [Specification.md](../Specification.md) and [AcpSupport.md](../AcpSupport.md) (if anything of
    ACP changes) are updated as each phase lands.

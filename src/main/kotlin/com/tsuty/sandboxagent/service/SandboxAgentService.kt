@@ -538,6 +538,15 @@ class SandboxAgentService(
      */
     private val turnRunningRef = AtomicBoolean(false)
 
+    /**
+     * The prompt [trySendPrompt] accepted and that has not started its turn yet: a token, so the
+     * claim of a prompt that ended is never mistaken for the claim of the next one.
+     *
+     * [turnRunningRef] is only set once the coroutine sending the prompt runs, so without this two
+     * senders — the tool window and a remote one — could both find no turn running and send.
+     */
+    private val promptClaimRef = AtomicReference<Any?>(null)
+
     /** `true` while `session/load` replays a history live (see [replayHistory]): not work of the agent. */
     private val replayingRef = AtomicBoolean(false)
 
@@ -1574,6 +1583,29 @@ class SandboxAgentService(
         return job
     }
 
+    /**
+     * Sends a prompt in the background unless a turn runs or another prompt was accepted and has
+     * not started its turn yet; `false` when it was refused. Whoever sends a prompt (the tool
+     * window or a remote control, see `SandboxAgentRemoteControl`) goes through here, so there is
+     * one turn at a time wherever it was sent from.
+     *
+     * The claim is taken before the turn is checked, and handed over once the turn runs (see
+     * [sendPromptSuspending]): a second sender either finds the claim taken or the turn running.
+     */
+    fun trySendPrompt(prompt: String, context: List<AcpContextItem> = emptyList()): Boolean {
+        val claim = Any()
+        if (!promptClaimRef.compareAndSet(null, claim)) return false
+        if (turnRunningRef.get()) {
+            promptClaimRef.compareAndSet(claim, null)
+            return false
+        }
+        val job = scope.launch { sendPromptSuspending(prompt, context) }
+        // Released however the prompt ends, including the paths that never start a turn.
+        job.invokeOnCompletion { promptClaimRef.compareAndSet(claim, null) }
+        promptJobRef.set(job)
+        return true
+    }
+
     suspend fun sendPromptSuspending(prompt: String, context: List<AcpContextItem> = emptyList()) {
         val acpClient = client
         if (acpClient == null) {
@@ -1600,6 +1632,8 @@ class SandboxAgentService(
         // the editors for the turn, so a local edit cannot race those writes.
         workspaceGuard()?.turnStarted(this, agentName())
         turnRunningRef.set(true)
+        // The turn runs now and refuses further prompts on its own (see [trySendPrompt]).
+        promptClaimRef.set(null)
         // What a replayed history or an earlier turn left unfinished is not this turn's to cancel.
         unfinishedToolCalls.clear()
         publish(SandboxAgentEvent.TurnStarted)

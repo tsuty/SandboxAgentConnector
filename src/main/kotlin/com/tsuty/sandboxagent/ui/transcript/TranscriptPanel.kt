@@ -130,6 +130,27 @@ class TranscriptPanel(
     /** Forms the agent waits for, by the id of their request. */
     private val elicitations = mutableMapOf<String, PendingForm>()
 
+    /** Blocks that offer a Markdown task list as choices, the only ones a remote `Send` may name. */
+    private val choiceBlocks = mutableSetOf<String>()
+
+    /**
+     * The transcript as a document has to be told it, kept here for the documents outside this
+     * panel: the [subscribers] get it whole when they subscribe (see [subscribe]). The view keeps
+     * a log of its own as well, since it is also its queue; the events are shared between both.
+     */
+    private val log = TranscriptEventLog()
+
+    private val subscribers = mutableListOf<Subscriber>()
+
+    /** A document outside this panel that follows the transcript (see [subscribe]). */
+    interface Subscriber {
+        /** Events in the order they were posted; the first batch is the whole transcript. */
+        fun onEvents(events: List<TranscriptEvent>)
+
+        /** The panel went away: no more events will come. */
+        fun onClosed()
+    }
+
     private class OpenGroup(val id: String, val startedAt: Long?)
 
     private class Pending(
@@ -176,7 +197,7 @@ class TranscriptPanel(
     /** Colors of the current IDE theme, sized with the base font size of the settings. */
     private fun postTheme() {
         val baseFontSize = SandboxAgentSettingsState.getInstance(project).transcriptFontSizeOrDefault()
-        view.post(ThemeTokens.event(baseFontSize))
+        post(ThemeTokens.event(baseFontSize))
     }
 
     /**
@@ -189,7 +210,7 @@ class TranscriptPanel(
         val svg = entry?.iconSvgOrNull()
         val color = entry?.let { settings.agentColorOrNull(it.id) }
         val symbol = svg?.let { runCatching { TranscriptIcons.agentSymbol(it, color) }.getOrNull() }
-        view.post(AgentEvent(name = entry?.nameOrDefault() ?: AgentEntry.DEFAULT_AGENT_NAME, iconSymbol = symbol))
+        post(AgentEvent(name = entry?.nameOrDefault() ?: AgentEntry.DEFAULT_AGENT_NAME, iconSymbol = symbol))
     }
 
     /**
@@ -211,7 +232,7 @@ class TranscriptPanel(
         val id = userBlockId ?: return
         val added = attachments.filter { shownAttachments.put(it.key, it) == null }
         if (added.isEmpty()) return
-        view.post(
+        post(
             AttachmentsEvent(
                 id = id,
                 chips = added.map { TranscriptChip(key = it.key, label = it.label, tooltip = it.path) },
@@ -242,7 +263,7 @@ class TranscriptPanel(
             .ifEmpty { return }
         endStreaming()
         closeGroup()
-        view.post(BlockEvent(id = nextId(role.name.lowercase()), role = role, html = "<p>${TranscriptHtml.escape(text)}</p>"))
+        post(BlockEvent(id = nextId(role.name.lowercase()), role = role, html = "<p>${TranscriptHtml.escape(text)}</p>"))
     }
 
     /** Appends a chunk of the agent answer, creating the streaming block on demand. */
@@ -250,7 +271,7 @@ class TranscriptPanel(
         if (text.isEmpty()) return
         val id = streamingId ?: startStreaming()
         streamed.append(text)
-        view.post(StreamEvent(id, text))
+        post(StreamEvent(id, text))
         if (!streamRenderTimer.isRunning) streamRenderTimer.restart()
     }
 
@@ -261,7 +282,7 @@ class TranscriptPanel(
     fun appendAgentImage(image: ImageContentBlock) {
         val src = TranscriptImages.dataUri(image) ?: return appendAgentChunk(image.plainText)
         val id = streamingId ?: startStreaming()
-        view.post(ImagesEvent(id, listOf(src), alt = image.plainText))
+        post(ImagesEvent(id, listOf(src), alt = image.plainText))
     }
 
     /**
@@ -274,7 +295,7 @@ class TranscriptPanel(
             closeGroup()
         }
         compactions[entry.compactionId] = entry
-        view.post(TranscriptCompaction.event(entryIdOf(entry.compactionId), entry))
+        post(TranscriptCompaction.event(entryIdOf(entry.compactionId), entry))
     }
 
     fun updateCompaction(update: CompactionUpdate) {
@@ -338,7 +359,7 @@ class TranscriptPanel(
         }
         val id = planId
         if (id != null) {
-            view.post(BlockHtmlEvent(id, TranscriptHtml.render(text)))
+            post(BlockHtmlEvent(id, TranscriptHtml.render(text)))
             return
         }
         planId = block(TranscriptRole.PLAN, text, interactive = false)
@@ -373,7 +394,7 @@ class TranscriptPanel(
             }
         }
         toolCallGroups[id] = groupId
-        view.post(TranscriptToolCall.event(merged, groupId))
+        post(TranscriptToolCall.event(merged, groupId))
         return merged
     }
 
@@ -396,7 +417,7 @@ class TranscriptPanel(
         val merged = toolCalls[toolCall.toolCallId]?.mergeWith(toolCall) ?: toolCall
         toolCalls[toolCall.toolCallId] = merged
         val event = TranscriptToolCall.permissionEvent(id, merged, request.options)
-        view.post(
+        post(
             if (event.options.isEmpty()) {
                 event.copy(options = listOf(TranscriptPermissionOption(CANCEL_OPTION, "Cancel")))
             } else {
@@ -415,7 +436,7 @@ class TranscriptPanel(
         val id = request.requestId.key
         elicitations[id] = PendingForm(request, onAnswer)
         lockWhenResolvedElsewhere(request, id, elicitation = true) { elicitations.remove(id) != null }
-        view.post(TranscriptElicitation.event(id, request.form))
+        post(TranscriptElicitation.event(id, request.form))
     }
 
     /**
@@ -434,7 +455,7 @@ class TranscriptPanel(
         request.onResolved {
             ApplicationManager.getApplication().invokeLater {
                 if (!takePending()) return@invokeLater
-                view.post(if (elicitation) ElicitationResolvedEvent(id, "Cancelled") else PermissionResolvedEvent(id, "Cancelled"))
+                post(if (elicitation) ElicitationResolvedEvent(id, "Cancelled") else PermissionResolvedEvent(id, "Cancelled"))
             }
         }
     }
@@ -443,11 +464,11 @@ class TranscriptPanel(
     fun cancelPermissions() {
         permissions.keys.toList().forEach { id ->
             permissions.remove(id)
-            view.post(PermissionResolvedEvent(id, "Cancelled"))
+            post(PermissionResolvedEvent(id, "Cancelled"))
         }
         elicitations.keys.toList().forEach { id ->
             elicitations.remove(id)
-            view.post(ElicitationResolvedEvent(id, "Cancelled"))
+            post(ElicitationResolvedEvent(id, "Cancelled"))
         }
     }
 
@@ -467,7 +488,35 @@ class TranscriptPanel(
         toolCalls.clear()
         permissions.clear()
         compactions.clear()
-        view.post(ResetEvent())
+        choiceBlocks.clear()
+        post(ResetEvent())
+    }
+
+    /**
+     * Lets [subscriber] follow the transcript: it gets the whole transcript at once (a reset and
+     * then the log), then every event as it is posted, until the returned [Disposable] is disposed
+     * or this panel goes away ([Subscriber.onClosed]).
+     *
+     * A toast is never forwarded: it confirms an action of the IDE, not of the subscriber.
+     */
+    fun subscribe(subscriber: Subscriber): Disposable {
+        subscribers += subscriber
+        subscriber.onEvents(listOf(ResetEvent()) + log.events())
+        return Disposable { subscribers.remove(subscriber) }
+    }
+
+    /** `true` while a permission card or a form waits for an answer. */
+    val hasPendingAnswers: Boolean
+        get() = permissions.isNotEmpty() || elicitations.isNotEmpty()
+
+    /** Every event of the transcript goes through here: to the view, the log and the subscribers. */
+    private fun post(event: TranscriptEvent) {
+        log.record(event)
+        if (subscribers.isNotEmpty()) {
+            val batch = listOf(event)
+            subscribers.toList().forEach { it.onEvents(batch) }
+        }
+        view.post(event)
     }
 
     fun showSearch() = view.showSearch()
@@ -496,7 +545,8 @@ class TranscriptPanel(
         } else {
             TranscriptHtml.Body(TranscriptHtml.render(text))
         }
-        view.post(BlockEvent(id = id, role = role, html = body.html, choices = body.choices))
+        post(BlockEvent(id = id, role = role, html = body.html, choices = body.choices))
+        if (body.choices.isNotEmpty()) choiceBlocks += id
         if (role == TranscriptRole.USER || role == TranscriptRole.AGENT) {
             sources[id] = text
             lastMessageId = id
@@ -510,7 +560,7 @@ class TranscriptPanel(
         streamingId = id
         streamed.setLength(0)
         renderedLength = 0
-        view.post(BlockEvent(id = id, role = TranscriptRole.AGENT, streaming = true))
+        post(BlockEvent(id = id, role = TranscriptRole.AGENT, streaming = true))
         lastMessageId = id
         return id
     }
@@ -539,20 +589,21 @@ class TranscriptPanel(
         if (text.isBlank()) return
         sources[id] = text
         val body = TranscriptHtml.renderInteractive(text)
-        view.post(BlockHtmlEvent(id, body.html, body.choices))
+        if (body.choices.isNotEmpty()) choiceBlocks += id else choiceBlocks -= id
+        post(BlockHtmlEvent(id, body.html, body.choices))
     }
 
     private fun anchorTurnEnd() {
         val block = lastMessageId ?: return
         val target = turnStartId ?: return
-        view.post(TurnEndEvent(block, target))
+        post(TurnEndEvent(block, target))
     }
 
     private fun openGroup(timed: Boolean): OpenGroup {
         group?.let { return it }
         val opened = OpenGroup(nextId("group"), if (timed) System.currentTimeMillis() else null)
         group = opened
-        view.post(GroupEvent(id = opened.id, timed = timed))
+        post(GroupEvent(id = opened.id, timed = timed))
         return opened
     }
 
@@ -560,7 +611,7 @@ class TranscriptPanel(
     private fun closeGroup() {
         val open = group ?: return
         group = null
-        view.post(
+        post(
             GroupEvent(
                 id = open.id,
                 timed = open.startedAt != null,
@@ -611,11 +662,11 @@ class TranscriptPanel(
         val option = pending.options.firstOrNull { it.optionId == action.optionId }
         if (option == null) {
             pending.request.cancel()
-            view.post(PermissionResolvedEvent(action.id, "Cancelled"))
+            post(PermissionResolvedEvent(action.id, "Cancelled"))
             return
         }
         pending.onSelect(option)
-        view.post(PermissionResolvedEvent(action.id, option.presentableName))
+        post(PermissionResolvedEvent(action.id, option.presentableName))
     }
 
     /**
@@ -637,7 +688,78 @@ class TranscriptPanel(
             else -> ElicitationResult.cancel() to "Cancelled"
         }
         pending.onAnswer(result)
-        view.post(ElicitationResolvedEvent(action.id, status))
+        post(ElicitationResolvedEvent(action.id, status))
+    }
+
+    // ------------------------------------------------------------------ remote answers
+
+    /** What [answerRemotely] made of an action that came from outside the IDE. */
+    sealed interface RemoteAnswer {
+        /** The card was answered. */
+        data object Answered : RemoteAnswer
+
+        /** The card is not waiting any more: answered in the IDE, withdrawn, or never shown. */
+        data object AlreadyAnswered : RemoteAnswer
+
+        /** The answer does not fit the card; the card is left waiting. */
+        data object Invalid : RemoteAnswer
+
+        /** The choices of a block were sent: [text] is to be sent as a prompt by the caller. */
+        data class Prompt(val text: String) : RemoteAnswer
+    }
+
+    /**
+     * Answers a card with an action that came from outside the IDE (see `SandboxAgentRemoteControl`).
+     *
+     * Unlike the actions of the bundled document, this is input from elsewhere and is checked as
+     * such: an answer that does not fit the card is refused and leaves the card waiting, instead
+     * of cancelling the request the way [answerPermission] / [answerElicitation] do for the
+     * document. Only the actions that answer the agent are taken; everything that would touch the
+     * IDE (files, diffs, the clipboard) is [RemoteAnswer.Invalid].
+     */
+    fun answerRemotely(action: TranscriptAction): RemoteAnswer = when (action) {
+        is PermissionAction -> {
+            val pending = permissions[action.id]
+            when {
+                pending == null -> RemoteAnswer.AlreadyAnswered
+                pending.options.none { it.optionId == action.optionId } &&
+                    !(pending.options.isEmpty() && action.optionId == CANCEL_OPTION) -> RemoteAnswer.Invalid
+                else -> {
+                    answerPermission(action)
+                    RemoteAnswer.Answered
+                }
+            }
+        }
+
+        is ElicitationAction -> {
+            val pending = elicitations[action.id]
+            when {
+                pending == null -> RemoteAnswer.AlreadyAnswered
+                action.action == ElicitationResult.ACCEPT -> {
+                    val values = runCatching { pending.request.form.coerce(action.content ?: JsonObject(emptyMap())) }.getOrNull()
+                    if (values == null) {
+                        RemoteAnswer.Invalid
+                    } else {
+                        elicitations.remove(action.id)
+                        pending.onAnswer(ElicitationResult.accept(values))
+                        post(ElicitationResolvedEvent(action.id, "Submitted"))
+                        RemoteAnswer.Answered
+                    }
+                }
+
+                action.action == ElicitationResult.DECLINE || action.action == ElicitationResult.CANCEL -> {
+                    answerElicitation(action)
+                    RemoteAnswer.Answered
+                }
+
+                else -> RemoteAnswer.Invalid
+            }
+        }
+
+        is SubmitChoicesAction ->
+            if (action.id in choiceBlocks && action.markdown.isNotBlank()) RemoteAnswer.Prompt(action.markdown) else RemoteAnswer.Invalid
+
+        else -> RemoteAnswer.Invalid
     }
 
     /**
@@ -666,6 +788,9 @@ class TranscriptPanel(
         streamRenderTimer.stop()
         permissions.clear()
         elicitations.clear()
+        val gone = subscribers.toList()
+        subscribers.clear()
+        gone.forEach { it.onClosed() }
     }
 
     private companion object {

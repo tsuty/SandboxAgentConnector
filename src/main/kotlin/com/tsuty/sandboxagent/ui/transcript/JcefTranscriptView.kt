@@ -68,9 +68,10 @@ class JcefTranscriptView(
      *
      * As a memory it is what a document that had to be loaded again is filled from: the events
      * are a patch protocol, so a fresh document without them is an empty transcript, and nothing
-     * above this class keeps the history (see [record] for what is dropped from it).
+     * above this class keeps the history (see [TranscriptEventLog.record] for what is dropped
+     * from it).
      */
-    private val log = mutableListOf<TranscriptEvent>()
+    private val log = TranscriptEventLog()
 
     /** How many entries of [log] the document has already been given. */
     private var flushed = 0
@@ -369,47 +370,26 @@ class JcefTranscriptView(
 
     // ------------------------------------------------------------------ the log
 
-    /**
-     * Appends [event] to the log, dropping what it makes stale — the log is replayed, so it keeps
-     * what the transcript is, not how it came to be.
-     *
-     * A [ResetEvent] drops the entries before it, the theme and the agent excepted: neither the
-     * colors nor who the agent is are part of what a reset clears, and the host only sends them
-     * again when the IDE theme or the settings change. A Markdown rendering of a stream
-     * ([BlockHtmlEvent]) covers every chunk of it before, and every earlier rendering.
-     */
+    /** Appends [event] to the log (see [TranscriptEventLog.record]), keeping [flushed] on the same boundary. */
     private fun record(event: TranscriptEvent) {
-        when (event) {
-            is ThemeEvent -> forget { it is ThemeEvent }
-            is AgentEvent -> forget { it is AgentEvent }
-            is ResetEvent -> forget { it !is ThemeEvent && it !is AgentEvent }
-            is BlockHtmlEvent -> forget {
-                (it is StreamEvent && it.id == event.id) || (it is BlockHtmlEvent && it.id == event.id)
-            }
-            else -> Unit
-        }
-        log += event
+        log.record(event, ::onRemoved)
     }
 
     /** Drops every logged event [stale] answers for, keeping [flushed] on the same boundary. */
     private fun forget(stale: (TranscriptEvent) -> Boolean) {
-        var index = 0
-        while (index < log.size) {
-            if (!stale(log[index])) {
-                index++
-                continue
-            }
-            log.removeAt(index)
-            if (index < flushed) flushed--
-        }
+        log.forget(::onRemoved, stale)
+    }
+
+    private fun onRemoved(index: Int) {
+        if (index < flushed) flushed--
     }
 
     private fun flush() {
         if (!ready || !shown) return
         if (!resetPending && flushed >= log.size) return
         val events =
-            if (resetPending) listOf(ResetEvent()) + log
-            else log.subList(flushed, log.size).toList()
+            if (resetPending) listOf(ResetEvent()) + log.events()
+            else log.eventsFrom(flushed)
         resetPending = false
         flushed = log.size
         // A toast is shown for a moment: a document loaded again must not show it a second time.

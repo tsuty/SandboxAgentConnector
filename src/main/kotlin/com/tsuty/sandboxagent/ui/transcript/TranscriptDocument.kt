@@ -28,6 +28,11 @@ object TranscriptDocument {
             .replace(ICONS, TranscriptIcons.sprite())
     }
 
+    /** The pieces of the document, for a host that serves them with a page of its own (a remote control). */
+    data class Parts(val css: String, val js: String, val iconSprite: String)
+
+    fun parts(): Parts = Parts(css = read("transcript.css"), js = read("transcript.js"), iconSprite = TranscriptIcons.sprite())
+
     private fun nonce(): String {
         val bytes = ByteArray(16)
         SecureRandom().nextBytes(bytes)

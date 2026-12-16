@@ -13,6 +13,7 @@ import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.tsuty.sandboxagent.acp.SessionListEntry
+import com.tsuty.sandboxagent.remote.SandboxAgentRemoteControlImpl
 import com.tsuty.sandboxagent.service.PendingAnswer
 import com.tsuty.sandboxagent.service.ReadOnlySource
 import com.tsuty.sandboxagent.service.SandboxAgentEvent
@@ -106,6 +107,16 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
     /** Set once disposed: a Read Only tab whose file was still being read must not be added then. */
     private var disposed = false
 
+    /**
+     * Says who can operate the chats from outside the IDE while another plugin holds a remote
+     * control session (see `SandboxAgentRemoteControl`): that must never go unnoticed.
+     */
+    private val remoteControlBanner = JLabel("", AllIcons.General.Information, SwingConstants.LEFT).apply {
+        font = JBUI.Fonts.smallFont()
+        border = JBUI.Borders.empty(0, 6, 2, 6)
+        isVisible = false
+    }
+
     init {
         val bar = JPanel(BorderLayout())
         bar.isOpaque = false
@@ -114,7 +125,10 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
         val addWrapper = JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)).apply { isOpaque = false; add(addButton); add(agentsButton) }
         bar.add(addWrapper, BorderLayout.CENTER)
 
-        add(bar, BorderLayout.NORTH)
+        val north = JPanel(BorderLayout()).apply { isOpaque = false }
+        north.add(bar, BorderLayout.NORTH)
+        north.add(remoteControlBanner, BorderLayout.SOUTH)
+        add(north, BorderLayout.NORTH)
         add(cards, BorderLayout.CENTER)
         cards.add(recentSessions, RECENT_CARD)
         Disposer.register(this, recentSessions)
@@ -138,6 +152,11 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
             LocalSessionFileEvents.TOPIC,
             LocalSessionFileEvents.Listener { files -> onEdt { closeReadOnlyTabsOf(files) } },
         )
+        ApplicationManager.getApplication().messageBus.connect(this).subscribe(
+            SandboxAgentRemoteControlImpl.Listener.TOPIC,
+            SandboxAgentRemoteControlImpl.Listener { onEdt { updateRemoteControlBanner() } },
+        )
+        updateRemoteControlBanner()
         // No tab is opened on its own: nothing connects until a session or an agent is picked,
         // and the recent sessions of every agent are what the tool window starts with.
         renderTabStrip()
@@ -437,7 +456,40 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
         }
     }
 
+    // ------------------------------------------------------------------ remote control
+
+    /** The tabs a remote control may act on: those with a connection, which Read Only tabs never have. */
+    internal fun remoteTabs(): List<SandboxAgentTab<SandboxAgentService, SandboxAgentMainPanel>> = controller.tabs.filter { !it.service.isReadOnly }
+
+    private fun updateRemoteControlBanner() {
+        val controllers = SandboxAgentRemoteControlImpl.getInstanceIfCreated()?.activeControllers().orEmpty()
+        remoteControlBanner.isVisible = controllers.isNotEmpty()
+        remoteControlBanner.text = "Remote control: ${controllers.joinToString(", ")}"
+        remoteControlBanner.toolTipText =
+            "These chats can be read and operated from outside the IDE — prompts, Stop and the answers to permission requests."
+        revalidate()
+        repaint()
+    }
+
+    /** Tells a remote control that the tabs changed; nothing happens while none is open. */
+    private fun remoteTabsChanged() {
+        SandboxAgentRemoteControlImpl.getInstanceIfCreated()?.tabsChanged()
+    }
+
     private fun onTabEvent(tab: Tab, event: SandboxAgentEvent) {
+        when (event) {
+            is SandboxAgentEvent.StateChanged,
+            is SandboxAgentEvent.SessionTitleChanged,
+            is SandboxAgentEvent.SessionEstablished,
+            is SandboxAgentEvent.SessionRestored,
+            SandboxAgentEvent.SessionCleared,
+            SandboxAgentEvent.TurnStarted,
+            is SandboxAgentEvent.TurnFinished,
+            is SandboxAgentEvent.PermissionRequested,
+            is SandboxAgentEvent.ElicitationRequested,
+            -> remoteTabsChanged()
+            else -> Unit
+        }
         when (event) {
             // `StateChanged` is included too: the chip's title now falls back to a state-driven
             // placeholder ("Connecting…" / "No session", see `updateTitle`), not just the session
@@ -477,6 +529,7 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
             tabStrip.add(chip)
         }
         updateRecentSessions()
+        remoteTabsChanged()
         addButton.isEnabled = controller.canAddTab
         addButton.toolTipText = if (controller.canAddTab) "New Tab" else "Tab limit reached (10)"
         agentsButton.isEnabled = controller.canAddTab
@@ -492,6 +545,8 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
 
     override fun dispose() {
         disposed = true
+        // The project (or its tool window) goes: its tabs leave the list of a remote control.
+        remoteTabsChanged()
         chips.values.forEach { it.stopPulse() }
         Disposer.dispose(controller)
     }
@@ -772,6 +827,7 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
                 onEdt {
                     pendingPermissions = (pendingPermissions - 1).coerceAtLeast(0)
                     updateConnection()
+                    remoteTabsChanged()
                 }
             }
         }
