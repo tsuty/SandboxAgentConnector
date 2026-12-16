@@ -17,7 +17,8 @@ For full architecture and protocol details, see `docs/Specification.md` (long, a
 before touching ACP message handling, session restoration, or settings). `docs/AcpSupport.md` is the
 ACP feature support matrix — update it whenever ACP handling changes. Also useful:
 `docs/development/TRANSCRIPT_WEBVIEW.md` (JCEF host↔web protocol and security boundary) and
-`docs/development/ICONS.md` (icon inventory/drawing conventions).
+`docs/development/ICONS.md` (icon inventory/drawing conventions) and
+`docs/development/REMOTE_CONTROL_API.md` (proposed API for remote-controlling the chats from another plugin).
 
 ## Build, Test & Run Commands
 
