@@ -1,6 +1,6 @@
 # Sandbox Agent Remote — Design Note
 
-Status: in progress — phase 1 of §11 is implemented.
+Status: in progress — phases 1 and 2 of §11 are implemented.
 Scope: **Sandbox Agent Remote** (`com.tsuty.sandboxagent.remote`), a companion plugin that lets a
 smartphone on the same LAN operate the chats of Sandbox Agent Connector from its browser. It is
 the first consumer of the [Remote Control API](REMOTE_CONTROL_API.md) and the only part of the
@@ -123,6 +123,13 @@ Tokens and the session are kept in memory only and forgotten when the server sto
   the reason first); the phone reconnects and gets the whole transcript again. `Last-Event-ID` is
   not supported: sending the whole transcript again is simpler and loses nothing.
 * A comment line goes out every 20 seconds so proxies and phones keep the stream open.
+* Responses are JSON: `{"projects":[{id, name, hasConnectedTab}]}`,
+  `{"tabs":[{project, tab, title, agentName, state, turnRunning, awaitingAnswer}]}` (the `tabs` event
+  carries the same), `{"result":"<RemoteResult>"}`, `{"paired":true}`; a refusal is
+  `{"error":"<what>"}` with the status of §6.1, `400` for a request that does not fit, `404` for an
+  unknown path or tab, `405` for the wrong method and `413` for a body that is too large. The
+  `closed` event is `{"reason":"TAB_CLOSED" | "FELL_BEHIND"}`.
+* The session cookie is `sandbox_agent_remote`.
 
 ## 7. The phone page
 
@@ -179,7 +186,9 @@ until the next start. The phone shows `Disconnected`.
   same commit (`runIde` of the subproject starts the IDE with both).
 * Code lives in `com.tsuty.sandboxagentremote`, not in a package of Sandbox Agent Connector, so no
   package is split between the two plugins' class loaders.
-* qrcodegen comes from Maven Central (`io.nayuki:qrcodegen`) and is bundled in the ZIP.
+* qrcodegen comes from Maven Central (`io.nayuki:qrcodegen`) and is bundled in the ZIP, with
+  kotlinx-serialization-json for the JSON of §6 (the version Sandbox Agent Connector bundles). Their
+  licenses are in `META-INF/THIRD_PARTY_NOTICES.txt` of the plugin's JAR.
 * Both plugins stay dynamic: everything the companion starts is tied to a `Disposable` of its own
   and ends when it is unloaded.
 * The ZIP is `sandbox-agent-remote/build/distributions/SandboxAgentRemote-<version>.zip`; the
@@ -212,7 +221,9 @@ What the sandbox the plugin is developed in cannot show:
    with an empty dialog. *Done*: the dialog shows the description, the last reason to stop and the
    addresses to listen on, without `Start`.
 2. The server: listening, pairing, the checks of §6.1, the endpoints of §6.2, with tests that drive
-   it through HTTP against a fake API session.
+   it through HTTP against a fake API session. *Done*, with `Start` / `Stop`, the QR code,
+   `Regenerate`, `Revoke` and the approval in the IDE; the page of `/` and `/pair` only names the
+   plugin until phase 3.
 3. The phone page.
 4. Stopping on its own (§8).
 5. [Specification.md](../Specification.md) and [REMOTE_CONTROL_API.md](REMOTE_CONTROL_API.md) are

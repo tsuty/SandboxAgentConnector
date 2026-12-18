@@ -35,6 +35,13 @@ dependencies {
         pluginVerifier()
     }
 
+    // JSON of the HTTP API, the same library and version as Sandbox Agent Connector bundles.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3") {
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+    }
+    // The QR code of the pairing (MIT, a few classes, no dependencies).
+    implementation("io.nayuki:qrcodegen:1.8.0")
+
     testImplementation(kotlin("test"))
     // The JUnit 5 test framework of the platform (`@TestApplication`) needs Jupiter 5.12 or later;
     // kotlin("test") alone brings an older one.

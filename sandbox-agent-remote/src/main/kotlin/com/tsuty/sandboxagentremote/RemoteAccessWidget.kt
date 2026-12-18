@@ -47,11 +47,15 @@ class RemoteAccessWidget(private val project: Project) : StatusBarWidget, Status
     override fun getPresentation(): StatusBarWidget.WidgetPresentation = this
 
     override fun getIcon(): Icon = when (RemoteAccessService.getInstance().state) {
+        is RemoteAccessState.Running -> RemoteIcons.PhoneActive
         is RemoteAccessState.Stopped, is RemoteAccessState.Unavailable -> RemoteIcons.Phone
     }
 
     override fun getTooltipText(): String = when (val state = RemoteAccessService.getInstance().state) {
         is RemoteAccessState.Stopped -> "Smartphone access: off"
+        is RemoteAccessState.Running ->
+            if (RemoteAccessService.getInstance().pairedDevice() != null) "Smartphone access: on, a phone is paired"
+            else "Smartphone access: on, waiting for a phone to pair (${state.authority})"
         is RemoteAccessState.Unavailable -> "Smartphone access is unavailable: ${state.reason}"
     }
 
