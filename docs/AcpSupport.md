@@ -16,8 +16,8 @@ A feature also needs the agent: the plugin can only use what the agent declares 
 | Item | Value |
 |---|---|
 | Protocol version | `1` (sent in `initialize`; an agent answering less than 1 is an error) |
-| Checked against | ACP release `v1.23.1` / `schema-v1.36.1` (2026-12-07), `schema/v1/schema.json` and `meta.json` |
-| Plugin version | 0.0.9 |
+| Checked against | ACP release `v1.26.0` / `schema-v1.39.0` (2026-12-16), `schema/v1/schema.json` and `meta.json` |
+| Plugin version | 0.0.10 |
 | Unstable features (`schema.unstable.json`) | Not implemented, see §7 |
 | ACP v2 (`schema-v2.0.0-alpha.*`) | Not implemented |
 
@@ -163,14 +163,16 @@ that only clarified wording are left out.
 | v1.20.0 | Subagent sessions (`subagents` capability, `subagent_update`, `session_message`, …) | No |
 | v1.23.0 | Authentication status (`auth.status` capability, `auth/status`, `auth/status_update`) | No |
 | v1.23.0 | `speed` config option category | Yes (as an option without a fixed slot) |
+| v1.24.0 | Session titles (`sessionCapabilities.title`, `session/set_title`) | No (renaming a session in the history changes only the local title) |
+| v1.26.0 | Session options (`sessionCapabilities.options`, `session/options`, initial `configOptions` on `session/new` / `session/load` / `session/resume`) | No (sessions start with the defaults of the agent) |
 
 ---
 
 ## 7. Unstable features
 
-Nothing of `schema.unstable.json` is implemented. As of v1.23.1 that includes, among others:
-`session/fork`, `session/options`, `session/archive` / `session/unarchive`, `session/status`,
-`session/set_title`, `providers/*`, `quota/status` / `quota/status_update`,
+Nothing of `schema.unstable.json` is implemented. As of v1.26.0 that includes, among others:
+`session/fork`, `session/archive` / `session/unarchive`, `session/status`,
+`providers/*`, `quota/status` / `quota/status_update`,
 `prompt_suggestions_update`, `cursor_update`, `mcp/message`, and the proxy methods
 `proxy/initialize` / `proxy/successor`. An unstable feature is looked at once it is stabilized.
 

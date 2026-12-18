@@ -15,7 +15,7 @@
       The plugin talks to the agent over stdio using the
       <a href="https://agentclientprotocol.com/">Agent Client Protocol (ACP v1)</a>, a JSON-RPC 2.0 based protocol,
       so any ACP-compatible agent (for example the Claude Code ACP adapter) can be used.
-      Checked against ACP release <code>v1.23.1</code> (<code>schema-v1.36.1</code>); unstable ACP features are not used.
+      Checked against ACP release <code>v1.26.0</code> (<code>schema-v1.39.0</code>); unstable ACP features are not used.
     </p>
 
     <h3>Highlights</h3>
@@ -77,6 +77,15 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>0.0.10</h3>
+    <ul>
+        <li>Supported IDEs: 2026.1 (build 261) or later; 2025.3 is no longer supported.</li>
+        <li>Another plugin can operate the open chats through an experimental API: follow the transcript, send a
+            prompt, <code>Stop</code> a turn and answer permission cards and forms. While one does, the tool window
+            shows <code>Remote control: &lt;name&gt;</code> under the tabs, and every action it takes is written to
+            the IDE log. A prompt is never started twice: one sent from the IDE while a remote one has just started
+            stays in the input.</li>
+    </ul>
     <h3>0.0.9</h3>
     <ul>
         <li><code>Clear Cache</code> in the settings removes the download of the agent from the sandbox, for an agent whose
