@@ -29,7 +29,7 @@ network lives here, in a plugin a user installs only when they want it.
 | Transport | **Plain HTTP, no TLS.** Someone on the same LAN could read the traffic and steal the session cookie; that risk is accepted, and limited to the time the server runs (§8). Self-signed HTTPS would mean a warning on every visit or a CA installed on the phone; it may be offered later as an option. |
 | Consequences of HTTP | The page is not a secure context: no `navigator.clipboard`, Service Worker (PWA), Web Notifications or Web Crypto. Copying uses `document.execCommand('copy')`. |
 | Power of a paired device | **The same as the user at the IDE** (Remote Control API §2): it answers permission cards, so the agent may write to the workspace. Pairing is therefore approved at the IDE, for one device (§5). |
-| One server | One server per IDE process (an application service), for every open project. Two JetBrains IDEs running at the same time run a server each, paired separately. |
+| One server | One server per IDE process (an application service), for every open project. Two JetBrains IDEs running at the same time run a server each, on ports the OS picks, paired separately; one phone can be paired with both (§6.2). |
 | Listening address | The user picks the network interface and its address when starting; **never `0.0.0.0`**, so other networks of the computer (a VPN, a second adapter) do not see it. The port is a free one, picked anew at every start. |
 | Off by default | Nothing listens until the user starts it, and starting is not remembered across IDE restarts. |
 | Discovery | None (no mDNS): the QR code carries the address. |
@@ -129,7 +129,9 @@ Tokens and the session are kept in memory only and forgotten when the server sto
   `{"error":"<what>"}` with the status of §6.1, `400` for a request that does not fit, `404` for an
   unknown path or tab, `405` for the wrong method and `413` for a body that is too large. The
   `closed` event is `{"reason":"TAB_CLOSED" | "FELL_BEHIND"}`.
-* The session cookie is `sandbox_agent_remote`.
+* The session cookie is `sandbox_agent_remote_<port>`. Browsers keep cookies per host, not per port, so
+  with the port in the name a phone stays paired with two IDEs on the same computer (each runs its own
+  server on its own port) instead of the second pairing overwriting the first.
 
 ## 7. The phone page
 

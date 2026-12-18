@@ -120,7 +120,7 @@ class RemoteServerTest {
         val response = post("/api/pair", """{"token":"${token.value}"}""", userAgent = "Test Phone")
         assertEquals(200, response.status)
         val setCookie = response.header("set-cookie")!!
-        assertTrue(setCookie.startsWith("${RemoteServer.COOKIE}="))
+        assertTrue(setCookie.startsWith("${RemoteServer.COOKIE_PREFIX}_${server.port}="))
         assertTrue("HttpOnly" in setCookie && "SameSite=Strict" in setCookie && "Path=/" in setCookie)
         assertEquals("Test Phone", approvals.single().userAgent)
         assertEquals("Test Phone", pairing.device?.userAgent)
@@ -128,6 +128,31 @@ class RemoteServerTest {
         val cookie = setCookie.substringBefore(';').substringAfter('=')
         assertEquals(200, get("/api/projects", cookie = cookie).status)
         assertEquals(403, post("/api/pair", """{"token":"${token.value}"}""").status, "the token is used up")
+    }
+
+    @Test
+    fun `a phone stays paired with two IDEs on the same computer`() {
+        // Another IDE: its own server on the same address, its own pairing.
+        val otherPairing = Pairing()
+        val other = RemoteServer(
+            address = ListenAddress("lo", "loopback", InetAddress.getLoopbackAddress()),
+            api = FakeSession(),
+            pairing = otherPairing,
+            approver = { _, _ -> true },
+        )
+        try {
+            assertTrue(server.cookieName != other.cookieName)
+            val mine = pair()
+            val theirs = pair(to = other, with = otherPairing)
+            // The browser keeps both cookies for the host and sends both to either port.
+            val both = "${server.cookieName}=$mine; ${other.cookieName}=$theirs"
+            assertEquals(200, get("/api/projects", cookies = both).status)
+            assertEquals(200, get("/api/projects", host = other.authority, to = other, cookies = both).status)
+            // One server's cookie under the other's name is still refused.
+            assertEquals(401, get("/api/projects", cookies = "${server.cookieName}=$theirs").status)
+        } finally {
+            Disposer.dispose(other)
+        }
     }
 
     @Test
@@ -250,9 +275,9 @@ class RemoteServerTest {
 
     // ---- the client ----
 
-    private fun pair(): String {
-        val token = pairing.newToken()
-        val response = post("/api/pair", """{"token":"${token.value}"}""")
+    private fun pair(to: RemoteServer = server, with: Pairing = pairing): String {
+        val token = with.newToken()
+        val response = post("/api/pair", """{"token":"${token.value}"}""", to = to)
         assertEquals(200, response.status)
         return response.header("set-cookie")!!.substringBefore(';').substringAfter('=')
     }
@@ -263,8 +288,14 @@ class RemoteServerTest {
         fun header(name: String) = headers[name]
     }
 
-    private fun get(path: String, host: String = this.host, cookie: String? = null) =
-        exchange("GET", path, host, cookie, origin = null, userAgent = null, body = null)
+    /** [cookies]: the whole `Cookie` header, for a phone that carries the cookies of several servers. */
+    private fun get(
+        path: String,
+        host: String = this.host,
+        cookie: String? = null,
+        to: RemoteServer = server,
+        cookies: String? = null,
+    ) = exchange(to, "GET", path, host, cookies ?: cookie?.let { "other=1; ${to.cookieName}=$it" }, origin = null, userAgent = null, body = null)
 
     private fun post(
         path: String,
@@ -272,19 +303,24 @@ class RemoteServerTest {
         cookie: String? = null,
         origin: String? = this.origin,
         userAgent: String? = null,
-    ) = exchange("POST", path, host, cookie, origin, userAgent, body)
+        to: RemoteServer = server,
+    ) = exchange(
+        to, "POST", path, to.authority, cookie?.let { "other=1; ${to.cookieName}=$it" },
+        if (to === server) origin else origin?.let { "http://${to.authority}" }, userAgent, body,
+    )
 
     private fun exchange(
+        to: RemoteServer,
         method: String,
         path: String,
         host: String,
-        cookie: String?,
+        cookieHeader: String?,
         origin: String?,
         userAgent: String?,
         body: String?,
-    ): Response = Socket(InetAddress.getLoopbackAddress(), server.port).use { socket ->
+    ): Response = Socket(InetAddress.getLoopbackAddress(), to.port).use { socket ->
         socket.soTimeout = 10_000
-        socket.getOutputStream().write(request(method, path, host, cookie, origin, userAgent, body))
+        socket.getOutputStream().write(request(method, path, host, cookieHeader, origin, userAgent, body))
         val input = socket.getInputStream()
         val (status, headers) = readHead(input)
         val length = headers["content-length"]?.toInt()
@@ -300,7 +336,7 @@ class RemoteServerTest {
         method: String,
         path: String,
         host: String,
-        cookie: String?,
+        cookieHeader: String?,
         origin: String?,
         userAgent: String?,
         body: String?,
@@ -308,7 +344,7 @@ class RemoteServerTest {
         val bytes = body?.toByteArray(Charsets.UTF_8)
         val head = buildString {
             append("$method $path HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n")
-            cookie?.let { append("Cookie: other=1; ${RemoteServer.COOKIE}=$it\r\n") }
+            cookieHeader?.let { append("Cookie: $it\r\n") }
             origin?.let { append("Origin: $it\r\n") }
             userAgent?.let { append("User-Agent: $it\r\n") }
             bytes?.let { append("Content-Type: application/json\r\nContent-Length: ${it.size}\r\n") }
@@ -357,7 +393,7 @@ class RemoteServerTest {
     private fun openStream(cookie: String): Stream {
         val socket = Socket(InetAddress.getLoopbackAddress(), server.port)
         socket.soTimeout = 5_000
-        socket.getOutputStream().write(request("GET", "/api/stream?project=p1&tab=1", host, cookie, null, null, null))
+        socket.getOutputStream().write(request("GET", "/api/stream?project=p1&tab=1", host, "${server.cookieName}=$cookie", null, null, null))
         val (status, headers) = readHead(socket.getInputStream())
         assertEquals(200, status)
         return Stream(socket, headers["content-type"])

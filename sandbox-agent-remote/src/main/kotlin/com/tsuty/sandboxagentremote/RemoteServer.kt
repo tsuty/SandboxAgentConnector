@@ -77,6 +77,13 @@ class RemoteServer(
     /** The port picked for this run. */
     val port: Int get() = server.address.port
 
+    /**
+     * The name of the session cookie. Browsers keep cookies per host, not per port, so two IDEs on
+     * the same computer (each with its own server) would overwrite each other's cookie under one
+     * name; with the port in it, a phone stays paired with both.
+     */
+    val cookieName: String get() = "${COOKIE_PREFIX}_$port"
+
     /** What the phone puts in `Host` (§6.1), and the origin of its requests. */
     val authority: String get() = "${address.urlHost}:$port"
 
@@ -213,7 +220,7 @@ class RemoteServer(
         disconnectStreams()
         val cookie = pairing.approve(device)
         onPaired(device)
-        exchange.responseHeaders.add("Set-Cookie", "$COOKIE=$cookie; HttpOnly; SameSite=Strict; Path=/")
+        exchange.responseHeaders.add("Set-Cookie", "$cookieName=$cookie; HttpOnly; SameSite=Strict; Path=/")
         respond(exchange, 200, buildJsonObject { put("paired", true) })
     }
 
@@ -363,7 +370,7 @@ class RemoteServer(
         exchange.requestHeaders["Cookie"].orEmpty()
             .flatMap { it.split(';') }
             .map { it.trim() }
-            .firstOrNull { it.startsWith("$COOKIE=") }
+            .firstOrNull { it.startsWith("$cookieName=") }
             ?.substringAfter('=')
 
     private fun daemonThreads(name: String): ThreadFactory {
@@ -376,7 +383,7 @@ class RemoteServer(
     companion object {
         private val LOG = logger<RemoteServer>()
 
-        const val COOKIE = "sandbox_agent_remote"
+        const val COOKIE_PREFIX = "sandbox_agent_remote"
         const val MAX_BODY_BYTES = 256 * 1024
         const val KEEP_ALIVE_MS = 20_000L
         private const val HANDLER_THREADS = 8

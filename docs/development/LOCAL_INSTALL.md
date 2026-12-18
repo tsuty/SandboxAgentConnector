@@ -249,6 +249,7 @@ What you need: the computer and the phone on **the same network** (for example t
 
 Only one phone can be paired at a time: allowing another one disconnects the first, and `Revoke` disconnects the paired one.
 Nothing is remembered: after `Stop` or an IDE restart the phone has to be paired again.
+This is per IDE: with two IDEs running (IntelliJ IDEA and GoLand, say), each has its own server, port and pairing, and one phone can be paired with both and switch between their addresses.
 
 ### When it stops on its own
 
