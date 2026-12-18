@@ -36,7 +36,7 @@ dependencies {
     }
 
     // JSON of the HTTP API, the same library and version as Sandbox Agent Connector bundles.
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3") {
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0") {
         exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
     }
     // The QR code of the pairing (MIT, a few classes, no dependencies).
@@ -45,7 +45,7 @@ dependencies {
     testImplementation(kotlin("test"))
     // The JUnit 5 test framework of the platform (`@TestApplication`) needs Jupiter 5.12 or later;
     // kotlin("test") alone brings an older one.
-    testImplementation(platform("org.junit:junit-bom:5.13.4"))
+    testImplementation(platform("org.junit:junit-bom:5.14.5"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     // See the root project: the platform's JUnit 5 session listener needs JUnit 4's `TestCase`.

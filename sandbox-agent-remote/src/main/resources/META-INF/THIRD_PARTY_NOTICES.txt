@@ -24,7 +24,7 @@ subject to the following conditions:
   Software.
 
 --------------------------------------------------------------------------------
-kotlinx.serialization 1.7.3 (kotlinx-serialization-core, kotlinx-serialization-json)
+kotlinx.serialization 1.11.0 (kotlinx-serialization-core, kotlinx-serialization-json)
 https://github.com/Kotlin/kotlinx.serialization
 
 Copyright 2017-2024 JetBrains s.r.o. and Kotlin Programming Language contributors.

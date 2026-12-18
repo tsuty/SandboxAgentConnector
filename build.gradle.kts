@@ -31,7 +31,7 @@ dependencies {
     }
 
     // kotlinx-coroutines is bundled with the IntelliJ Platform, so it must not be added here.
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3") {
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0") {
         exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
     }
 

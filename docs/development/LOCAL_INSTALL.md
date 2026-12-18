@@ -42,8 +42,8 @@ Internal structure of the ZIP (`unzip -l build/distributions/SandboxAgentConnect
 ```
 SandboxAgentConnector/lib/SandboxAgentConnector-0.0.1-searchableOptions.jar
 SandboxAgentConnector/lib/SandboxAgentConnector-0.0.1.jar
-SandboxAgentConnector/lib/kotlinx-serialization-core-jvm-1.7.3.jar
-SandboxAgentConnector/lib/kotlinx-serialization-json-jvm-1.7.3.jar
+SandboxAgentConnector/lib/kotlinx-serialization-core-jvm-1.11.0.jar
+SandboxAgentConnector/lib/kotlinx-serialization-json-jvm-1.11.0.jar
 ```
 
 > The initial clean build takes about 2 minutes because `buildSearchableOptions` launches a headless IDE.
