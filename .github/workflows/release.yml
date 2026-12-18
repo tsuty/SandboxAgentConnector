@@ -11,7 +11,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The release notes are the message of the annotated tag (see docs/development/RELEASE.md).
       # actions/checkout fetches the tag of a tag push as a lightweight one, which would make
@@ -26,12 +26,12 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
 
       # The tag (minus the leading "v") overrides pluginVersion from gradle.properties, so the
       # zip name and plugin.xml version always match the released tag. Only the root project:
