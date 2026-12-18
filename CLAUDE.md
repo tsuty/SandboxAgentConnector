@@ -43,7 +43,8 @@ ACP feature support matrix — update it whenever ACP handling changes. Also use
   `switch_mode` permission flows without a real agent (see its README for how to point a connection at it).
 - Raising the version: follow `docs/development/RELEASE.md` — `pluginVersion` in `gradle.properties`, a new
   `<change-notes>` section in `plugin.xml` and the update of `docs/AcpSupport.md` go together in one commit,
-  before the `v<version>` tag is pushed.
+  before the `v<version>` tag is pushed. The companion plugin is released on its own `remote-v<version>` tags
+  (`remotePluginVersion`, its own `<change-notes>`; `RELEASE.md` §5).
 
 ## Architecture
 

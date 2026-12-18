@@ -1,6 +1,7 @@
 # Sandbox Agent Connector Release Procedure
 
-This document describes how to raise the plugin version and publish a release on GitHub.
+This document describes how to raise the plugin version and publish a release on GitHub. Sandbox Agent
+Remote, the companion plugin, is released on its own tags (section 5).
 
 A release is a `v<version>` tag (e.g. `v0.0.2`). Pushing the tag runs `../../.github/workflows/release.yml`,
 which builds the plugin with `-PpluginVersion=<version>` and creates a GitHub release with the plugin ZIP,
@@ -128,3 +129,59 @@ Do this when the oldest supported IDE line turns one year old (see "Compatibilit
 - [ ] Kotlin `apiVersion` matches the Kotlin bundled with the new baseline
 - [ ] `test`, `verifyPlugin` and `runIde` pass
 - [ ] `Specification.md`, `LOCAL_INSTALL.md` and the change notes name the new baseline
+
+---
+
+## 5. Releasing Sandbox Agent Remote
+
+Sandbox Agent Remote, the companion plugin in `../../sandbox-agent-remote/` (see `REMOTE_COMPANION.md`), has its
+own version and its own releases. A release of it is a `remote-v<version>` tag (e.g. `remote-v0.0.1`). Pushing
+the tag runs `../../.github/workflows/release-remote.yml`, which builds only the companion with
+`-PremotePluginVersion=<version>` and creates a GitHub release titled `Sandbox Agent Remote <version>` with
+`SandboxAgentRemote-<version>.zip`, not marked as the latest release (that stays the latest Sandbox Agent
+Connector). The tags of the two plugins never trigger each other's workflow, and a `v<version>` release
+attaches only the ZIP of Sandbox Agent Connector.
+
+### The version of Sandbox Agent Connector it needs
+
+The companion is built against Sandbox Agent Connector of the same commit and works with any version that has
+the same remote control API version (`SandboxAgentRemoteControl.API_VERSION`); with another one it shows an
+error and does nothing (`REMOTE_CONTROL_API.md`).
+
+- Release the companion only from a commit whose Sandbox Agent Connector is released already (or is released
+  first): a user must be able to install a Sandbox Agent Connector it works with. The first one with the API
+  is the release after `0.0.9`.
+- Its change notes and its tag message name the oldest Sandbox Agent Connector it works with:
+  `Requires Sandbox Agent Connector <version> or later.` Raise it when `API_VERSION` changes.
+- When a change of the API breaks the companion, release both: Sandbox Agent Connector first, then the
+  companion built against it.
+
+### Raising its version
+
+Do both in the same commit:
+
+1. Set `remotePluginVersion` in `../../gradle.properties` to the new version (without the leading `remote-v`).
+2. Add a section for the new version to `<change-notes>` in
+   `../../sandbox-agent-remote/src/main/resources/META-INF/plugin.xml`, written as in section 1 (the first
+   release adds the `<change-notes>` element, after `<description>`). It starts with the line on the
+   Sandbox Agent Connector it needs.
+
+`AcpSupport.md` is not touched: the companion does not speak ACP.
+
+### Releasing it
+
+As in section 2, with the other tag:
+
+```bash
+git tag -a remote-v<version> --cleanup=verbatim -F <notes file>
+git tag -l remote-v<version> --format='%(contents)'   # check the message before pushing
+git push origin remote-v<version>
+```
+
+### Checklist
+
+- [ ] `remotePluginVersion` in `gradle.properties` is the new version
+- [ ] `<change-notes>` of the companion starts with `<h3><version></h3>` and the Sandbox Agent Connector it needs
+- [ ] That Sandbox Agent Connector is released
+- [ ] The tag is `remote-v` + `remotePluginVersion`, annotated, and its message matches `<change-notes>`
+- [ ] The release has `SandboxAgentRemote-<version>.zip` attached, shows the notes of the tag and is not the latest release

@@ -34,9 +34,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # The tag (minus the leading "v") overrides pluginVersion from gradle.properties, so the
-      # zip name and plugin.xml version always match the released tag.
+      # zip name and plugin.xml version always match the released tag. Only the root project:
+      # Sandbox Agent Remote is released on its own tags (release-remote.yml).
       - name: Build plugin
-        run: ./gradlew buildPlugin -PpluginVersion="${GITHUB_REF_NAME#v}"
+        run: ./gradlew :buildPlugin -PpluginVersion="${GITHUB_REF_NAME#v}"
 
       - name: Create GitHub release
         env:

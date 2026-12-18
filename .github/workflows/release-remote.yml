@@ -1,0 +1,49 @@
+name: Release Sandbox Agent Remote
+
+# Sandbox Agent Remote, the companion plugin in sandbox-agent-remote/, has its own version and is
+# released on its own tags, remote-v<version> (see docs/development/RELEASE.md §5). The tags of
+# Sandbox Agent Connector (v<version>) do not match this pattern, nor these the one of release.yml.
+on:
+  push:
+    tags: ['remote-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The release notes are the message of the annotated tag, as in release.yml.
+      - name: Fetch the annotated tag
+        run: |
+          git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          if [ "$(git cat-file -t "$GITHUB_REF_NAME")" != "tag" ]; then
+            echo "::error::$GITHUB_REF_NAME is not an annotated tag; its message is the release notes"
+            exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The tag (minus the leading "remote-v") overrides remotePluginVersion from
+      # gradle.properties, so the zip name and plugin.xml version always match the released tag.
+      - name: Build plugin
+        run: ./gradlew :sandbox-agent-remote:buildPlugin -PremotePluginVersion="${GITHUB_REF_NAME#remote-v}"
+
+      # Not marked as the latest release: that stays the latest Sandbox Agent Connector, the
+      # plugin most readers of the repository come for.
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" sandbox-agent-remote/build/distributions/*.zip \
+            --title "Sandbox Agent Remote ${GITHUB_REF_NAME#remote-v}" \
+            --notes-from-tag \
+            --latest=false

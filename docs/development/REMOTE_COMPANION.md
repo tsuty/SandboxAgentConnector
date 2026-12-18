@@ -216,8 +216,8 @@ until the next start. The phone shows `Disconnected`.
   and its API package is given as an external prefix; that the two fit together is covered by
   compiling against it and by `PluginLoadTest`. The Kotlin compiler runs with
   `-jvm-default=no-compatibility`, so no compatibility stub overrides a deprecated default method
-  of a platform interface (`StatusBarWidget.getPresentation(PlatformType)`). Releasing the companion (its version, change notes, the release
-  workflow) is added to [RELEASE.md](RELEASE.md) when it is first released.
+  of a platform interface (`StatusBarWidget.getPresentation(PlatformType)`). The companion is released on its own `remote-v<version>` tags
+  (its version, change notes and workflow: [RELEASE.md](RELEASE.md) §5).
 
 ## 10. To be checked on real machines
 
