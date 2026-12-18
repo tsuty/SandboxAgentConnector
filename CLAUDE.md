@@ -19,7 +19,7 @@ ACP feature support matrix — update it whenever ACP handling changes. Also use
 `docs/development/TRANSCRIPT_WEBVIEW.md` (JCEF host↔web protocol and security boundary),
 `docs/development/ICONS.md` (icon inventory/drawing conventions),
 `docs/development/REMOTE_CONTROL_API.md` (the API through which another plugin remote-controls the chats) and
-`docs/development/REMOTE_COMPANION.md` (the proposed companion plugin that lets a phone on the same LAN use it).
+`docs/development/REMOTE_COMPANION.md` (the companion plugin in `sandbox-agent-remote/` that lets a phone on the same LAN use it).
 
 ## Build, Test & Run Commands
 

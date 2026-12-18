@@ -1,6 +1,6 @@
 # Sandbox Agent Remote — Design Note
 
-Status: in progress — phases 1 and 2 of §11 are implemented.
+Status: in progress — phases 1 to 3 of §11 are implemented.
 Scope: **Sandbox Agent Remote** (`com.tsuty.sandboxagent.remote`), a companion plugin that lets a
 smartphone on the same LAN operate the chats of Sandbox Agent Connector from its browser. It is
 the first consumer of the [Remote Control API](REMOTE_CONTROL_API.md) and the only part of the
@@ -135,7 +135,14 @@ Tokens and the session are kept in memory only and forgotten when the server sto
 
 * One HTML document, assembled per request like the transcript document of the tool window: the
   transcript CSS, script and icons from `RemoteControlSession.transcriptAssets()`, plus the page's
-  own CSS and script, inlined with a fresh nonce.
+  own CSS and script (`phone/page.html`, `page.css`, `page.js` of the plugin), inlined with a fresh
+  nonce. The page's script comes first: the transcript script calls `window.transcriptHost` as it
+  loads. A transcript protocol other than the one the page is written for gets a page asking to
+  update Sandbox Agent Remote instead.
+* The views are named by the fragment of the address — none for the projects, `#p=<project>` for
+  its tabs, `#p=<project>&t=<tab>` for a chat — so the phone's Back works. The lists are read again
+  every 5 seconds while on screen; a chat follows its tab through the `tabs` events (its title, and
+  `Send` or `Stop`).
 * CSP: `default-src 'none'; script-src 'nonce-…'; style-src 'nonce-…'; img-src data:;
   connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
 * The page's script is plain JavaScript without a build step. It shows the views of §3, opens the
@@ -143,10 +150,13 @@ Tokens and the session are kept in memory only and forgotten when the server sto
   `window.transcriptHost`: the answers of the agent go to `/api/action`, `copyText` is copied
   locally, everything else is ignored.
 * The colors are the IDE's (the theme event of the transcript); the fonts are the phone's system
-  fonts.
+  fonts: the page drops the font tokens of the theme event and sets its own.
+* A result other than `DONE` is shown as a toast (`A turn is running`, `Already answered`, …);
+  `TAB_GONE` and a `closed` event with `TAB_CLOSED` go back to the tabs, `FELL_BEHIND` reconnects.
 * When the stream breaks (the screen was turned off, the network dropped), the page checks the
-  session with `/api/projects` and reconnects; when that fails it shows `Disconnected` and stops
-  trying.
+  session with `/api/projects` and reconnects, waiting a second longer each time; after 5 attempts
+  in a row, or when the check fails, it shows `Disconnected` and stops trying. A `401` anywhere says
+  the phone is not paired (any more).
 
 ## 8. Stopping
 
@@ -224,7 +234,7 @@ What the sandbox the plugin is developed in cannot show:
    it through HTTP against a fake API session. *Done*, with `Start` / `Stop`, the QR code,
    `Regenerate`, `Revoke` and the approval in the IDE; the page of `/` and `/pair` only names the
    plugin until phase 3.
-3. The phone page.
+3. The phone page. *Done*; driven in a DOM emulation against the server, not yet on a phone (§10).
 4. Stopping on its own (§8).
 5. [Specification.md](../Specification.md) and [REMOTE_CONTROL_API.md](REMOTE_CONTROL_API.md) are
    updated as the phases land.

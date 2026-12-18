@@ -1,0 +1,166 @@
+/* The phone's own views around the transcript document (docs/development/REMOTE_COMPANION.md §7).
+   Colors come from the theme event of the transcript, like everything else of the document; the
+   fonts are the phone's own, so the font tokens of the IDE are dropped by page.js. */
+
+:root {
+  --ra-font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ra-font-size: 15px;
+  --ra-small-size: 13px;
+  --ra-mono-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --ra-mono-size: 13px;
+  --bar-height: 52px;
+  --composer-height: 64px;
+}
+
+body {
+  padding: calc(var(--bar-height) + 12px + env(safe-area-inset-top)) 12px 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body.view-chat {
+  padding-bottom: calc(var(--composer-height) + 16px + env(safe-area-inset-bottom));
+}
+
+/* One view at a time: the body names it. */
+body:not(.view-message) .message,
+body:not(.view-projects) #projects,
+body:not(.view-tabs) #tabs,
+body:not(.view-chat) #transcript,
+body:not(.view-chat) #composer,
+body:not(.view-chat) #scroll-down,
+body:not(.view-chat) #search { display: none !important; }
+
+/* ---------- the bar ---------- */
+
+.bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--bar-height);
+  padding: env(safe-area-inset-top) 12px 0;
+  background: var(--ra-bg, #ffffff);
+  border-bottom: 1px solid var(--ra-border, #c9ccd6);
+}
+
+.bar-back {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  margin-left: -8px;
+  border: none;
+  background: none;
+  color: var(--ra-link, #2470b3);
+  font-size: 30px;
+  line-height: 1;
+}
+
+.bar-titles { min-width: 0; flex: 1 1 auto; }
+
+.bar-title,
+.bar-subtitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.bar-title { font-weight: 600; }
+
+.bar-subtitle { color: var(--ra-quiet, #6e6e6e); font-size: var(--ra-small-size); }
+
+.bar-subtitle:empty { display: none; }
+
+/* ---------- messages and lists ---------- */
+
+.message { padding: 24px 4px; color: var(--ra-quiet, #6e6e6e); white-space: pre-line; }
+
+.message--error { color: var(--ra-error, #c7222d); }
+
+.list { list-style: none; margin: 0; padding: 0; }
+
+.list-item {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--ra-border, #c9ccd6);
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.list-item:disabled { color: var(--ra-quiet, #6e6e6e); }
+
+.list-item-title { display: block; font-weight: 600; overflow-wrap: anywhere; }
+
+.list-item-detail { display: block; color: var(--ra-quiet, #6e6e6e); font-size: var(--ra-small-size); }
+
+.badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--ra-hover-bg, rgba(0, 0, 0, 0.06));
+  font-size: var(--ra-small-size);
+  font-weight: normal;
+}
+
+.badge--attention { color: var(--ra-warning, #a46704); }
+
+.list-empty { padding: 12px 4px; color: var(--ra-quiet, #6e6e6e); }
+
+/* ---------- the composer ---------- */
+
+.composer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background: var(--ra-bg, #ffffff);
+  border-top: 1px solid var(--ra-border, #c9ccd6);
+}
+
+.composer-input {
+  flex: 1 1 auto;
+  min-height: 44px;
+  max-height: 40vh;
+  padding: 10px 12px;
+  border: 1px solid var(--ra-border, #c9ccd6);
+  border-radius: 10px;
+  background: var(--ra-bg, #ffffff);
+  color: var(--ra-fg, #000000);
+  /* 16px at least, or iOS zooms into the field when it gets the focus. */
+  font: 16px var(--ra-font);
+  resize: none;
+}
+
+.composer-button {
+  flex: 0 0 auto;
+  min-width: 64px;
+  height: 44px;
+  border: none;
+  border-radius: 10px;
+  background: var(--ra-accent, #3574f0);
+  color: #ffffff;
+  font: 600 15px var(--ra-font);
+}
+
+.composer-button:disabled { opacity: 0.5; }
+
+.composer-button--stop { background: var(--ra-error, #c7222d); }
+
+/* The floating parts of the transcript sit above the composer. */
+body.view-chat .scroll-down { bottom: calc(var(--composer-height) + 12px + env(safe-area-inset-bottom)); }
+
+body.view-chat .toast { bottom: calc(var(--composer-height) + 16px + env(safe-area-inset-bottom)); }

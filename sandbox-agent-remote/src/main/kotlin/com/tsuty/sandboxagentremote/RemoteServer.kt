@@ -301,7 +301,7 @@ class RemoteServer(
             set("Content-Security-Policy", PhonePage.contentSecurityPolicy(nonce))
             set("X-Frame-Options", "DENY")
         }
-        respond(exchange, 200, PhonePage.html(nonce), "text/html; charset=utf-8")
+        respond(exchange, 200, PhonePage.html(nonce, api.transcriptAssets()), "text/html; charset=utf-8")
     }
 
     private fun respond(exchange: HttpExchange, status: Int, json: JsonElement) =

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="referrer" content="no-referrer">
+    <title>Sandbox Agent</title>
+    <!--
+      The transcript style sheet and script are those of the tool window, taken from Sandbox Agent
+      Connector at runtime; page.css and page.js are the phone's own views around them. Everything is
+      inlined under the nonce of this response (the Content-Security-Policy header carries it).
+    -->
+    <style nonce="{{NONCE}}">{{TRANSCRIPT_CSS}}</style>
+    <style nonce="{{NONCE}}">{{PAGE_CSS}}</style>
+</head>
+<body class="view-message">
+{{ICONS}}
+<header id="bar" class="bar">
+    <button id="back" class="bar-back" type="button" aria-label="Back" hidden>&#8249;</button>
+    <div class="bar-titles">
+        <div id="bar-title" class="bar-title">Sandbox Agent</div>
+        <div id="bar-subtitle" class="bar-subtitle"></div>
+    </div>
+</header>
+
+<section id="message" class="message" role="status" aria-live="polite"></section>
+
+<section id="projects" class="list-view">
+    <ul id="project-list" class="list"></ul>
+</section>
+
+<section id="tabs" class="list-view">
+    <ul id="tab-list" class="list"></ul>
+</section>
+
+<!-- The chat view: the elements transcript.js looks up by id, as in the tool window. -->
+<div id="transcript" class="transcript"></div>
+<div id="search" class="search" hidden>
+    <input id="search-input" class="search-input" type="text" placeholder="Search" spellcheck="false">
+    <span id="search-count" class="search-count"></span>
+</div>
+<button id="scroll-down" class="icon-button scroll-down" title="Scroll to the bottom" hidden></button>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<footer id="composer" class="composer">
+    <textarea id="prompt" class="composer-input" rows="1" placeholder="Prompt" aria-label="Prompt"></textarea>
+    <button id="send" class="composer-button" type="button">Send</button>
+    <button id="stop" class="composer-button composer-button--stop" type="button" hidden>Stop</button>
+</footer>
+
+<!-- The page script first: it installs window.transcriptHost, which transcript.js calls as it loads. -->
+<script nonce="{{NONCE}}">{{PAGE_JS}}</script>
+<script nonce="{{NONCE}}">{{TRANSCRIPT_JS}}</script>
+</body>
+</html>
