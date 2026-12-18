@@ -362,7 +362,7 @@ which is what makes the behaviour of a connection predictable.
 ## 6. Technical Stack & Implementation Notes
 
 ### 6.1. Technologies & APIs (JetBrains SDK)
-* **Language**: Kotlin 2.4.x (JVM Toolchain 25)
+* **Language**: Kotlin 2.5.x (JVM Toolchain 25)
 * **Build Tool**: Gradle (`org.jetbrains.intellij.platform` plugin 2.x)
 * **Target Platform**: IntelliJ IDEA 2026.1.5.3 (IU) baseline with `sinceBuild = 261`, no `untilBuild`; support covers the IDE releases of the last year. Verified against IU 2026.1.5.3 and IU 2026.3.2 using Plugin Verifier.
 * **Dependencies**: `kotlinx-serialization-json` (JSON-RPC / ACP serialization, and the host ⇔ web transcript protocol), bundled plugin `org.intellij.plugins.markdown` (for `org.intellij.markdown` parser), bundled plugin `org.jetbrains.plugins.terminal` as an **optional** dependency (terminal login, see §3.2). `kotlinx-coroutines` utilizes the platform-bundled version without individual dependency declarations. The transcript itself needs no library: its HTML, CSS and JavaScript are bundled resources under `resources/transcript/`.
