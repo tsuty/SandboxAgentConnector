@@ -16,9 +16,10 @@ running one via `<sandbox command> exec -i "<sandbox name>" <agent command>`.
 For full architecture and protocol details, see `docs/Specification.md` (long, authoritative — read it
 before touching ACP message handling, session restoration, or settings). `docs/AcpSupport.md` is the
 ACP feature support matrix — update it whenever ACP handling changes. Also useful:
-`docs/development/TRANSCRIPT_WEBVIEW.md` (JCEF host↔web protocol and security boundary) and
-`docs/development/ICONS.md` (icon inventory/drawing conventions) and
-`docs/development/REMOTE_CONTROL_API.md` (the API through which another plugin remote-controls the chats).
+`docs/development/TRANSCRIPT_WEBVIEW.md` (JCEF host↔web protocol and security boundary),
+`docs/development/ICONS.md` (icon inventory/drawing conventions),
+`docs/development/REMOTE_CONTROL_API.md` (the API through which another plugin remote-controls the chats) and
+`docs/development/REMOTE_COMPANION.md` (the proposed companion plugin that lets a phone on the same LAN use it).
 
 ## Build, Test & Run Commands
 

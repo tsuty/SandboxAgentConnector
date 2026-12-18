@@ -266,7 +266,7 @@ prompt text is not repeated there: the ACP traffic log already records what reac
 
 ## 7. The consumer plugin (informative)
 
-What the companion plugin has to do; it gets a design note of its own:
+What the companion plugin has to do; its design is in [REMOTE_COMPANION.md](REMOTE_COMPANION.md):
 
 * An HTTP server (`com.sun.net.httpserver`; the IDE's built-in server only listens on localhost)
   on an address the user picks, never `0.0.0.0`, started by the user and off by default.
