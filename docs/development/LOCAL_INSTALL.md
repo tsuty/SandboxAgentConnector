@@ -274,6 +274,7 @@ If you refused, the phone cannot reach the IDE; change the decision in the firew
 
 | Symptom | What to check |
 |---|---|
+| `runIde` shows only a Java icon in the Dock, no window, and `Quit` does nothing | The IDE hung while starting (seen once on the first start of a new sandbox, in a deadlock of the platform, not of the plugins). Find the process with `jps -lv \| grep sandbox-agent-remote`, stop it with `kill -9 <pid>` and run `runIde` again. To report it, first save a thread dump with `jcmd <pid> Thread.print > threads.txt` |
 | The phone cannot open the address | The phone is on the same Wi-Fi (not on mobile data or a guest network); the network does not isolate its clients (guest networks, many office and hotel networks do); the address picked under `Listen on:` is the one of that network (not a VPN); the firewall of the OS allows the IDE |
 | `Pairing was not allowed` | The code expired, was used already, or `Deny` was clicked: click `Regenerate` and scan again |
 | `This phone is not paired (any more)` | The server was stopped and started again, or another phone was paired: scan a new code |
