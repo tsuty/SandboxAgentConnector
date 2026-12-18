@@ -119,7 +119,7 @@ Do this when the oldest supported IDE line turns one year old (see "Compatibilit
 4. **Update `gradle.properties`:** `pluginSinceBuild` (e.g. `261`), `platformVersion` (the latest patch of the new baseline) and, if step 3 allows, `javaVersion`.
 5. **Update `build.gradle.kts`:** the lower `create("IU", ...)` of `pluginVerification.ides` to the new `platformVersion`, and check that the upper one is still the latest release.
 6. **Review Kotlin `apiVersion`** in `build.gradle.kts`. The Kotlin stdlib at runtime comes from the IDE; check which Kotlin the new baseline bundles and raise `apiVersion` to it if possible. See the comment there and "Compatibility Policy" in `LOCAL_INSTALL.md`.
-7. **Remove workarounds for the old baseline** that are no longer needed, e.g. the `junit:junit` `testRuntimeOnly` dependency and comments that mention 2025.3.
+7. **Remove workarounds for the old baseline** that are no longer needed, and comments that name the old line. Try the `junit:junit` `testRuntimeOnly` dependency too: no test started without it up to 2026.1.
 8. **Verify:** `./gradlew test`, `./gradlew verifyPlugin` and `./gradlew runIde`. If tests fail with `NoSuchMethodError`, rerun with `--no-build-cache --rerun-tasks`.
 9. **Update the documents:** the baseline in `Specification.md` (Target Platform) and `LOCAL_INSTALL.md` (Compatibility Policy), and mention the raised minimum IDE in the `<change-notes>` of the next release (see section 1).
 10. **Clean up** the extracted IDEs of the dropped lines in the Gradle cache, which are large.

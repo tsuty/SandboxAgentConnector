@@ -56,7 +56,7 @@ kotlin {
     jvmToolchain(providers.gradleProperty("javaVersion").get().toInt())
     compilerOptions {
         // As in the root project: the Kotlin stdlib comes from the IDE at runtime.
-        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_2)
+        apiVersion.set(org.jetbrains.kotlin.gradle.dsl.KotlinVersion.KOTLIN_2_3)
         // No compatibility stubs for the default methods of platform interfaces: without this the
         // class of the status bar widget overrides StatusBarWidget's deprecated
         // getPresentation(PlatformType) with a stub, which the plugin verifier reports.
@@ -91,8 +91,8 @@ intellijPlatform {
         externalPrefixes = listOf("com.tsuty.sandboxagent.remote")
         // The same IDEs as Sandbox Agent Connector, which this plugin cannot run without.
         ides {
-            create("IU", "2025.3.6.1")
-            create("IU", "2026.3")
+            create("IU", "2026.1.5.3")
+            create("IU", "2026.3.2")
         }
     }
 }
