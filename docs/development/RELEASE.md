@@ -1,7 +1,9 @@
 # Sandbox Agent Connector Release Procedure
 
 This document describes how to raise the plugin version and publish a release on GitHub. Sandbox Agent
-Remote, the companion plugin, is released on its own tags (section 5).
+Remote, the companion plugin, is released on its own tags (section 5). In Claude Code, the project skills
+`/release` and `/release-remote` (`../../.claude/skills/`) walk through this document; change them together
+with it.
 
 A release is a `v<version>` tag (e.g. `v0.0.2`). Pushing the tag runs `../../.github/workflows/release.yml`,
 which builds the plugin with `-PpluginVersion=<version>` and creates a GitHub release with the plugin ZIP,

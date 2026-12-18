@@ -13,7 +13,9 @@ build/
 # AI assistants & agents
 .junie
 .ai
-.claude
+# Only the project skills of Claude Code are shared; its local settings stay out.
+.claude/*
+!.claude/skills/
 
 # OS generated files
 .DS_Store

@@ -44,7 +44,8 @@ ACP feature support matrix — update it whenever ACP handling changes. Also use
 - Raising the version: follow `docs/development/RELEASE.md` — `pluginVersion` in `gradle.properties`, a new
   `<change-notes>` section in `plugin.xml` and the update of `docs/AcpSupport.md` go together in one commit,
   before the `v<version>` tag is pushed. The companion plugin is released on its own `remote-v<version>` tags
-  (`remotePluginVersion`, its own `<change-notes>`; `RELEASE.md` §5).
+  (`remotePluginVersion`, its own `<change-notes>`; `RELEASE.md` §5). The skills `/release` and `/release-remote`
+  (`.claude/skills/`) drive both releases from `RELEASE.md`; keep them in line with it.
 
 ## Architecture
 
