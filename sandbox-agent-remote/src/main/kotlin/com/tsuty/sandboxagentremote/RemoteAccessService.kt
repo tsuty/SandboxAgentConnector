@@ -81,16 +81,30 @@ class RemoteAccessService : Disposable {
                 }
             }
             val session = SandboxAgentRemoteControl.getInstance().open(consumer, disposable)
+            // Stops on its own (§8). The reason is acted on on the EDT, and only while this very
+            // run lasts: a stop and a new start in between are left alone.
+            val autoStop = AutoStop(
+                readNetwork = { NetworkWatch.read(address) },
+                onStop = { reason ->
+                    ApplicationManager.getApplication().invokeLater(
+                        { if (run?.disposable === disposable) stop(reason) },
+                        ModalityState.any(),
+                    )
+                },
+            )
+            Disposer.register(disposable, autoStop)
             val server = RemoteServer(
                 address = address,
                 api = session,
                 pairing = pairing,
                 approver = ::askUser,
+                onActivity = autoStop::activity,
                 onPaired = { publish() },
             )
             built = server
             Disposer.register(disposable, server)
             run = Run(disposable, server, pairing)
+            autoStop.start()
             state = RemoteAccessState.Running(address, server.authority)
             LOG.info("Smartphone access started on ${server.authority}")
             publish()

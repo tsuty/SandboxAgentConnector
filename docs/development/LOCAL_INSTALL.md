@@ -193,3 +193,104 @@ Follow and check off each item below in order:
 - [ ] The settings page at `Settings → Tools → Sandbox Agent Connector` opens and values can be saved
 - [ ] `idea.log` has no ERROR / exceptions originating from `com.tsuty.sandboxagent`
 - [ ] (Optional) Start a session with the configured agent command and receive a response
+
+---
+
+## 9. Sandbox Agent Remote (smartphone access)
+
+**Sandbox Agent Remote** is a separate plugin, built from `sandbox-agent-remote/` in this repository, that lets a smartphone on the same LAN read the open chats of Sandbox Agent Connector, send prompts, stop a turn and answer permission requests and questions from its browser.
+It is optional: Sandbox Agent Connector itself never opens a port. The design is described in `REMOTE_COMPANION.md`.
+
+> **Before trying it:** while it runs, a paired phone can do everything you can do in the tool window, including allowing the agent to change files, and the connection is plain HTTP — anyone on the same network could read it.
+> Use it on a network you trust (your home Wi-Fi), and stop it when you do not need it.
+
+### Building
+
+```bash
+./gradlew :sandbox-agent-remote:buildPlugin
+```
+
+Artifact:
+
+```
+sandbox-agent-remote/build/distributions/SandboxAgentRemote-0.0.1.zip
+```
+
+The version is `remotePluginVersion` in `../../gradle.properties`, separate from Sandbox Agent Connector's.
+`./gradlew buildPlugin` without a project path builds both ZIPs.
+
+### Trying it without touching your IDE
+
+```bash
+./gradlew :sandbox-agent-remote:runIde
+```
+
+This starts a sandbox IDE with **both** plugins installed (Sandbox Agent Connector of the same commit, and Sandbox Agent Remote).
+Its log is `sandbox-agent-remote/build/idea-sandbox/<ide-build>/log/idea.log`.
+
+### Installing into your IDE
+
+1. Install Sandbox Agent Connector first (sections 2 and 3). Sandbox Agent Remote depends on it and cannot be installed without it.
+2. Install `SandboxAgentRemote-<version>.zip` the same way (`Settings → Plugins → ⚙ → Install Plugin from Disk...`) and restart the IDE.
+3. Both plugins have to come from the same commit: Sandbox Agent Remote checks the version of the API of Sandbox Agent Connector when it starts, and on a mismatch it shows an error notification and does nothing.
+
+To uninstall, remove Sandbox Agent Remote (Sandbox Agent Connector keeps working without it). Uninstalling Sandbox Agent Connector disables Sandbox Agent Remote as well.
+
+### Trying it with a phone
+
+What you need: the computer and the phone on **the same network** (for example the same home Wi-Fi), and a chat connected in the Sandbox Agent tool window.
+
+1. Click the **phone icon** in the status bar at the bottom of the IDE window. The `Smartphone Access` dialog opens.
+2. Under `Listen on:`, pick the address of the network the phone is on (usually the Wi-Fi interface, e.g. `192.168.1.20 (en0)`), then click `Start`. The icon turns green.
+3. Scan the QR code with the phone's camera and open the address it shows. The code is valid once, for 5 minutes; `Regenerate` shows a new one.
+4. The IDE asks `Allow this device to operate Sandbox Agent?` with the phone's browser and address. Click `Allow` if it is your phone.
+5. On the phone: pick a project, then a chat. The transcript appears as in the tool window; write a prompt and tap `Send`, tap `Stop` while a turn runs, and answer permission cards and questions in the transcript.
+6. Click `Stop` in the dialog when you are done.
+
+Only one phone can be paired at a time: allowing another one disconnects the first, and `Revoke` disconnects the paired one.
+Nothing is remembered: after `Stop` or an IDE restart the phone has to be paired again.
+
+### When it stops on its own
+
+The server stops by itself, and the IDE shows a notification with the reason, when:
+
+- the network changes (the address it listened on is gone, another default gateway, or the same addresses on another router);
+- the computer was asleep;
+- the phone was not used for an hour (opening a chat, sending, `Stop` or an answer counts; an open chat by itself does not).
+
+It also stops, without a notification, when the IDE exits or one of the two plugins is unloaded.
+Locking the computer's screen does not stop it. The phone shows `Disconnected`; start again and scan a new code.
+
+### Permissions of the OS
+
+The IDE (in `runIde`, the `java` process) listens for connections, so the OS may ask about it the first time:
+
+- **macOS**: with the firewall on, `Do you want the application to accept incoming network connections?` — click `Allow`. macOS may also ask about access to the local network.
+- **Windows**: Windows Defender Firewall asks whether to allow the app on networks — allow it for **private** networks.
+
+If you refused, the phone cannot reach the IDE; change the decision in the firewall settings of the OS.
+
+### Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| The phone cannot open the address | The phone is on the same Wi-Fi (not on mobile data or a guest network); the network does not isolate its clients (guest networks, many office and hotel networks do); the address picked under `Listen on:` is the one of that network (not a VPN); the firewall of the OS allows the IDE |
+| `Pairing was not allowed` | The code expired, was used already, or `Deny` was clicked: click `Regenerate` and scan again |
+| `This phone is not paired (any more)` | The server was stopped and started again, or another phone was paired: scan a new code |
+| `Disconnected` | The server stopped (see above); the reason is in the IDE notification and in the dialog |
+| The project cannot be opened on the phone | Only projects with a connected chat can be opened; Read Only tabs are not listed |
+| No phone icon in the status bar | Check that the widget is enabled (right-click the status bar) and that the plugin is enabled in `Settings → Plugins` |
+
+Search `idea.log` for `com.tsuty.sandboxagentremote` (the companion) and `com.tsuty.sandboxagent.remote` (the API in Sandbox Agent Connector, which logs every action taken from the phone).
+
+### Checklist
+
+- [ ] `./gradlew :sandbox-agent-remote:buildPlugin` finishes with `BUILD SUCCESSFUL`
+- [ ] Sandbox Agent Connector and Sandbox Agent Remote from the same commit are installed and enabled (or `./gradlew :sandbox-agent-remote:runIde` is running)
+- [ ] The phone icon appears in the status bar, and the dialog lists the address of the network the phone is on
+- [ ] After `Start`, the tool window says `Remote control: Smartphone on the same LAN (Sandbox Agent Remote)`
+- [ ] The phone opens the QR code's address, the IDE asks for approval, and after `Allow` the phone lists the projects
+- [ ] The chat shows the transcript in the colors of the IDE; a prompt sent from the phone appears in the tool window and the answer streams to the phone
+- [ ] `Stop` on the phone stops a running turn; a permission card answered on the phone is answered in the IDE as well
+- [ ] After turning the phone's screen off and on, the chat comes back with the whole transcript
+- [ ] `Stop` in the dialog shows `Disconnected` on the phone, and the tool window no longer says `Remote control`

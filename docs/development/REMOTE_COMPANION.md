@@ -1,6 +1,6 @@
 # Sandbox Agent Remote — Design Note
 
-Status: in progress — phases 1 to 3 of §11 are implemented.
+Status: implemented (§11); the checks on real machines of §10 are pending.
 Scope: **Sandbox Agent Remote** (`com.tsuty.sandboxagent.remote`), a companion plugin that lets a
 smartphone on the same LAN operate the chats of Sandbox Agent Connector from its browser. It is
 the first consumer of the [Remote Control API](REMOTE_CONTROL_API.md) and the only part of the
@@ -171,15 +171,17 @@ cookie:
   drop of the link may stop the server; that is accepted. The gateway is read with the commands of
   each OS, run directly (never through a shell): `route -n get default` and `arp -n <gateway>` on
   macOS, `ip route show default` and `ip neigh show <gateway>` on Linux, `route print -4 0.0.0.0`
-  and `arp -a <gateway>` on Windows. When the gateway or its MAC cannot be read at start, that
-  value is not checked;
+  and `arp -a <gateway>` on Windows, without relying on their words (Windows translates them).
+  When the gateway or its MAC cannot be read at start, that value is not checked; a MAC missing
+  later (the neighbor cache dropped the entry) is not a change, another one is. A gateway that is
+  gone is a change;
 * after **sleep**: the JVM has no event for it, so a timer ticking every 5 seconds that finds more
   than 30 seconds of wall-clock time passed takes it as sleep — on waking, the computer may be
   elsewhere. The server does not keep the computer awake;
 * after **an hour without requests** from the phone: loading the page, opening a chat, a prompt,
   `Stop`, an answer. An open stream and the refresh of the lists do not count;
-* when the IDE exits, the plugin (or Sandbox Agent Connector) is unloaded, or the API session is
-  closed from the other side.
+* when the IDE exits or the plugin is unloaded — unloading Sandbox Agent Connector unloads this
+  plugin with it, which closes the API session as well. No notification is shown then.
 
 Screen lock does **not** stop it: the feature is for being away from the desk.
 
@@ -235,6 +237,7 @@ What the sandbox the plugin is developed in cannot show:
    `Regenerate`, `Revoke` and the approval in the IDE; the page of `/` and `/pair` only names the
    plugin until phase 3.
 3. The phone page. *Done*; driven in a DOM emulation against the server, not yet on a phone (§10).
-4. Stopping on its own (§8).
+4. Stopping on its own (§8). *Done*; the trial with a phone is described in §9 of
+   [LOCAL_INSTALL.md](LOCAL_INSTALL.md).
 5. [Specification.md](../Specification.md) and [REMOTE_CONTROL_API.md](REMOTE_CONTROL_API.md) are
-   updated as the phases land.
+   updated as the phases land. *Done*.

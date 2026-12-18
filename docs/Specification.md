@@ -290,6 +290,7 @@ The chats can be operated from outside the IDE through **another plugin**: this 
 * **One turn at a time**: a prompt sent from the tool window and one sent remotely cannot both start a turn. The second is refused (a remote one with `TURN_RUNNING`; one typed in the IDE stays in the prompt editor with its chips), and the tool window follows a turn started remotely like its own (`Send` turns into `Stop`).
 * **Indicator**: while another plugin holds a remote control session, every tool window shows `Remote control: <name> (<plugin name>)` with an information icon under its tab strip.
 * **Audit**: starting and ending a session and every action taken through it (prompt, `Stop`, answer) are written to the IDE log with the id of the calling plugin, the project and the tab, and the outcome. Prompt text is not written there; the ACP traffic log records what reached the agent (§6.3).
+* **Companion plugin**: **Sandbox Agent Remote**, built from `sandbox-agent-remote/` of this repository and installed separately, is the consumer of this API: it lets a smartphone on the same LAN use the chats from its browser, after pairing by a QR code approved in the IDE, and stops on its own when the network changes, after sleep or after an hour without use. Its design is in [docs/development/REMOTE_COMPANION.md](development/REMOTE_COMPANION.md), how to try it in §9 of [docs/development/LOCAL_INSTALL.md](development/LOCAL_INSTALL.md).
 
 ---
 

@@ -58,7 +58,11 @@
             options.headers['Content-Type'] = 'application/json';
             options.body = JSON.stringify(payload);
         }
-        return fetch(path, options).then(function (response) {
+        return fetch(path, options).catch(function (error) {
+            // The server cannot be reached: it was stopped, or the phone left the network.
+            disconnect();
+            throw error;
+        }).then(function (response) {
             if (response.status === 401) {
                 disconnect('This phone is not paired (any more).\nOpen Smartphone Access in the IDE and scan its code.');
                 throw new Error('not paired');
@@ -72,6 +76,7 @@
 
     /** The server stopped, or the session ended: nothing works any more until a new pairing. */
     function disconnect(text) {
+        if (disconnected) return;
         disconnected = true;
         closeStream();
         stopListRefresh();
@@ -328,7 +333,7 @@
                 if (view.name === 'chat' && view.project === projectId && view.tab === tabId && !stream) connect();
             }, 1000 * reconnects);
         }).catch(function () {
-            if (!disconnected) disconnect();
+            disconnect();
         });
     }
 

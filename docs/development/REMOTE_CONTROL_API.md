@@ -1,8 +1,8 @@
 # Remote Control API — Design Note
 
 Status: the API and the changes of this plugin are implemented (phases 1 and 2 of §10, package
-`com.tsuty.sandboxagent.remote`, §4.5 of [Specification.md](../Specification.md)); the companion
-plugin is not.
+`com.tsuty.sandboxagent.remote`, §4.5 of [Specification.md](../Specification.md)), and so is the
+companion plugin ([REMOTE_COMPANION.md](REMOTE_COMPANION.md)).
 Scope: an API of this plugin through which **another plugin** remote-controls the chats open in the
 tool window, and what this plugin changes to offer it. The plugin that uses it (the first one is a
 companion that lets a smartphone on the same LAN operate the chats) is described here only as far
@@ -303,6 +303,6 @@ What the companion plugin has to do; its design is in [REMOTE_COMPANION.md](REMO
 1. Done — this plugin: the event log of §6.1, `trySendPrompt` of §6.2, the input checks of §6.4.
 2. Done — this plugin: the API of §5 with the indicator and the audit log, and tests against a fake
    target and fake consumers (`src/test/kotlin/.../remote/`).
-3. The companion plugin, with its own design note.
+3. Done — the companion plugin, with its own design note ([REMOTE_COMPANION.md](REMOTE_COMPANION.md)).
 4. [Specification.md](../Specification.md) and [AcpSupport.md](../AcpSupport.md) (if anything of
    ACP changes) are updated as each phase lands.

@@ -4,6 +4,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.testFramework.junit5.TestApplication
 import com.tsuty.sandboxagent.remote.SandboxAgentRemoteControlImpl
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.Socket
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -18,7 +19,10 @@ import kotlin.test.assertTrue
 class RemoteAccessServiceTest {
 
     private val service get() = RemoteAccessService.getInstance()
-    private val loopback = ListenAddress("lo", "loopback", InetAddress.getLoopbackAddress())
+    /** The loopback under the name its interface has here (`lo`, `lo0`, …), so the network watch finds it. */
+    private val loopback = InetAddress.getLoopbackAddress().let { address ->
+        ListenAddress(NetworkInterface.getByInetAddress(address)?.name ?: "lo", "loopback", address)
+    }
 
     @AfterTest
     fun tearDown() = onEdt { service.stop() }
