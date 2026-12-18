@@ -30,8 +30,13 @@ ACP feature support matrix — update it whenever ACP handling changes. Also use
 ./gradlew buildPlugin                # build the plugin zip -> build/distributions/SandboxAgentConnector-<version>.zip
 ./gradlew runIde                     # launch a sandbox IDE with the plugin installed, for manual testing
 ./gradlew verifyPlugin               # plugin configuration + binary compatibility check (IU 2025.3.6.1, IU 2026.3)
+./gradlew :sandbox-agent-remote:test # the same tasks for the companion plugin only
 ```
 
+- `sandbox-agent-remote/` is a Gradle subproject: the companion plugin **Sandbox Agent Remote**
+  (`com.tsuty.sandboxagentremote`, see `docs/development/REMOTE_COMPANION.md`). It depends on the root
+  project through `localPlugin(project(":"))` and has its own version (`remotePluginVersion`). Task
+  names without a project path (`./gradlew test`, `buildPlugin`, `verifyPlugin`) run for both projects.
 - JDK 21 is required to build (`kotlin { jvmToolchain(21) }`); the Gradle daemon JVM itself only needs 17+.
 - `kotlinx-coroutines` is bundled by the IntelliJ Platform — never add it as a Gradle dependency.
 - There is a hand-written fake ACP agent at `tools/fake-acp-agent/switch_mode_agent.py` for exercising

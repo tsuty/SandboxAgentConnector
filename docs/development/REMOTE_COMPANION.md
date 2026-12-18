@@ -1,6 +1,6 @@
 # Sandbox Agent Remote — Design Note
 
-Status: proposed, not implemented.
+Status: in progress — phase 1 of §11 is implemented.
 Scope: **Sandbox Agent Remote** (`com.tsuty.sandboxagent.remote`), a companion plugin that lets a
 smartphone on the same LAN operate the chats of Sandbox Agent Connector from its browser. It is
 the first consumer of the [Remote Control API](REMOTE_CONTROL_API.md) and the only part of the
@@ -182,7 +182,18 @@ until the next start. The phone shows `Disconnected`.
 * qrcodegen comes from Maven Central (`io.nayuki:qrcodegen`) and is bundled in the ZIP.
 * Both plugins stay dynamic: everything the companion starts is tied to a `Disposable` of its own
   and ends when it is unloaded.
-* `verifyPlugin` runs for both. Releasing the companion (its version, change notes, the release
+* The ZIP is `sandbox-agent-remote/build/distributions/SandboxAgentRemote-<version>.zip`; the
+  version is `remotePluginVersion` in `gradle.properties`, separate from Sandbox Agent Connector's.
+* The tasks of the root project (`test`, `buildPlugin`, `verifyPlugin`, …) run for both projects
+  when called without a project path; `:sandbox-agent-remote:<task>` runs only the companion's.
+* `PluginLoadTest` loads both plugins into a test application (`@TestApplication`, which needs
+  JUnit Jupiter 5.12 or later, so the subproject pins the JUnit BOM).
+* `verifyPlugin` runs for both. The verifier resolves dependencies from the Marketplace only, so it
+  reports Sandbox Agent Connector of the same commit as a missing dependency (not a failure level)
+  and its API package is given as an external prefix; that the two fit together is covered by
+  compiling against it and by `PluginLoadTest`. The Kotlin compiler runs with
+  `-jvm-default=no-compatibility`, so no compatibility stub overrides a deprecated default method
+  of a platform interface (`StatusBarWidget.getPresentation(PlatformType)`). Releasing the companion (its version, change notes, the release
   workflow) is added to [RELEASE.md](RELEASE.md) when it is first released.
 
 ## 10. To be checked on real machines
@@ -198,7 +209,8 @@ What the sandbox the plugin is developed in cannot show:
 ## 11. Phases
 
 1. The Gradle subproject, the plugin descriptor, the API version check and the status bar widget
-   with an empty dialog.
+   with an empty dialog. *Done*: the dialog shows the description, the last reason to stop and the
+   addresses to listen on, without `Start`.
 2. The server: listening, pairing, the checks of §6.1, the endpoints of §6.2, with tests that drive
    it through HTTP against a fake API session.
 3. The phone page.

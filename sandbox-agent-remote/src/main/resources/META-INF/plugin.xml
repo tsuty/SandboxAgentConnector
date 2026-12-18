@@ -1,0 +1,37 @@
+<idea-plugin>
+    <id>com.tsuty.sandboxagent.remote</id>
+    <name>Sandbox Agent Remote</name>
+    <vendor url="https://github.com/tsuty">tsuty</vendor>
+
+    <description><![CDATA[
+    <p>
+      <b>Sandbox Agent Remote</b> lets a smartphone on the same network operate the chats of
+      <b>Sandbox Agent Connector</b> from its browser: read the open chats, send prompts, stop a turn and
+      answer permission requests and questions of the agent while you are away from your desk.
+    </p>
+    <ul>
+        <li><b>Off by default</b> &ndash; nothing listens until you start it from the status bar, on the
+            network address you pick.</li>
+        <li><b>Paired at the IDE</b> &ndash; a phone scans a QR code and has to be allowed in the IDE; one
+            device at a time.</li>
+        <li><b>Same network only</b> &ndash; it stops on its own when the network changes, after sleep and
+            after an hour without use.</li>
+    </ul>
+    <p>
+      The connection is plain HTTP and not encrypted. A paired device can do everything you can do in the
+      tool window, including allowing the agent to change files.
+    </p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <!-- The plugin whose chats are operated, through its remote control API. -->
+    <depends>com.tsuty.sandboxagent</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="com.tsuty.sandboxagentremote.RemoteAccessService"/>
+        <statusBarWidgetFactory id="SandboxAgentRemote"
+                                implementation="com.tsuty.sandboxagentremote.RemoteAccessWidgetFactory"
+                                order="first"/>
+        <notificationGroup id="Sandbox Agent Remote" displayType="BALLOON"/>
+    </extensions>
+</idea-plugin>
