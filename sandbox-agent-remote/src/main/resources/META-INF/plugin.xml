@@ -23,6 +23,25 @@
     </p>
     ]]></description>
 
+    <change-notes><![CDATA[
+    <h3>0.0.1</h3>
+    <p>Requires Sandbox Agent Connector 0.0.10 or later.</p>
+    <ul>
+        <li>First release. A smartphone on the same network can operate the chats of Sandbox Agent Connector
+            from its browser: list the open projects and their chat tabs, read a chat as it runs, send
+            prompts, <code>Stop</code> a turn, and answer permission requests, questions and choice lists.</li>
+        <li>Started and stopped from the <code>Smartphone access</code> status bar widget, which opens the
+            <code>Smartphone Access</code> dialog: pick the address under <code>Listen on:</code> and press
+            <code>Start</code>. Nothing listens until then.</li>
+        <li>Pairing: the phone scans a one-time QR code (<code>Regenerate</code> makes a new one) and has to be
+            allowed in the <code>Pair a Smartphone</code> dialog. One phone at a time; <code>Revoke</code>
+            unpairs it. One phone can be paired with several IDEs on the same computer.</li>
+        <li>The server stops on its own, and the IDE says why, when the network changes, after the computer
+            sleeps and after an hour without use. The phone page then shows <code>Disconnected</code>.</li>
+        <li>The connection is plain HTTP and not encrypted.</li>
+    </ul>
+    ]]></change-notes>
+
     <depends>com.intellij.modules.platform</depends>
     <!-- The plugin whose chats are operated, through its remote control API. -->
     <depends>com.tsuty.sandboxagent</depends>
