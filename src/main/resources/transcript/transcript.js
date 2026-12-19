@@ -154,17 +154,10 @@
 
     // ---------------------------------------------------------------- markdown bodies
 
-    /**
-     * Fills [container] with sanitized HTML and turns the `data-choices` placeholders the host
-     * left behind into check boxes with a `Send` action.
-     */
-    function fillMarkdown(container, html, choices, blockId) {
+    /** Fills [container] with sanitized HTML and gives its code blocks a copy button. */
+    function fillMarkdown(container, html) {
         container.innerHTML = html || '';
         addCodeCopy(container);
-        (choices || []).forEach(function (group) {
-            var slot = container.querySelector('[data-choices="' + group.slot + '"]');
-            if (slot) renderChoices(slot, group.items, blockId);
-        });
     }
 
     /**
@@ -192,39 +185,6 @@
             button.classList.add('code-copy');
             wrapper.appendChild(button);
         });
-    }
-
-    function renderChoices(slot, items, blockId) {
-        slot.textContent = '';
-        var boxes = [];
-        items.forEach(function (item) {
-            var label = el('label', 'choice');
-            var box = el('input');
-            box.type = 'checkbox';
-            box.checked = !!item.checked;
-            label.appendChild(box);
-            label.appendChild(el('span', null, item.label));
-            slot.appendChild(label);
-            boxes.push({box: box, label: item.label});
-        });
-        var actions = el('div', 'choices-actions');
-        var send_ = el('button', 'button button--default', 'Send');
-        send_.disabled = !boxes.some(function (entry) { return entry.box.checked; });
-        boxes.forEach(function (entry) {
-            entry.box.addEventListener('change', function () {
-                send_.disabled = !boxes.some(function (other) { return other.box.checked; });
-            });
-        });
-        send_.addEventListener('click', function () {
-            var markdown = boxes.map(function (entry) {
-                return '- [' + (entry.box.checked ? 'x' : ' ') + '] ' + entry.label;
-            }).join('\n');
-            send({type: 'submitChoices', id: blockId, markdown: markdown});
-            boxes.forEach(function (entry) { entry.box.disabled = true; });
-            actions.hidden = true;
-        });
-        actions.appendChild(send_);
-        slot.appendChild(actions);
     }
 
     // ---------------------------------------------------------------- blocks
@@ -261,7 +221,7 @@
             node.appendChild(mark);
         }
         var body = el('div', 'notice-body markdown');
-        fillMarkdown(body, event.html, event.choices, event.id);
+        fillMarkdown(body, event.html);
         node.appendChild(body);
         return {node: node, body: body};
     }
@@ -284,7 +244,7 @@
         if (event.streaming) {
             body.appendChild(el('pre', 'stream', ''));
         } else {
-            fillMarkdown(body, event.html, event.choices, event.id);
+            fillMarkdown(body, event.html);
         }
         node.appendChild(body);
         return {node: node, body: body, streaming: !!event.streaming};
@@ -324,7 +284,7 @@
     function replaceBlockHtml(event) {
         var entry = entries[event.id];
         if (!entry) return;
-        fillMarkdown(entry.body, event.html, event.choices, event.id);
+        fillMarkdown(entry.body, event.html);
     }
 
     function addAttachments(event) {
@@ -384,7 +344,7 @@
         entry.node.classList.toggle('compaction--failed', !!event.failed);
         if (event.summaryHtml) {
             var body = el('div', 'compaction-summary markdown quiet');
-            fillMarkdown(body, event.summaryHtml, null, event.id);
+            fillMarkdown(body, event.summaryHtml);
             body.hidden = !expanded;
             var button = anchor(event.headline, body);
             button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
@@ -553,7 +513,7 @@
             // What the call asked, as it was put; the raw input is not what a reader wants to see.
             body.appendChild(askQuestions(event.question));
         } else {
-            fillMarkdown(body, event.bodyHtml, null, event.id);
+            fillMarkdown(body, event.bodyHtml);
         }
         content.appendChild(line);
         content.appendChild(body);
@@ -589,7 +549,7 @@
             (event.switchMode.modeId ? '  →  ' + event.switchMode.modeId : '')));
         if (event.statusLabel) head.appendChild(el('span', 'status', event.statusLabel));
         var body = el('div', 'block-body markdown');
-        fillMarkdown(body, event.switchMode.planHtml, null, event.id);
+        fillMarkdown(body, event.switchMode.planHtml);
         content.appendChild(head);
         content.appendChild(body);
         return {content: content, body: body, expanded: true};
@@ -602,7 +562,7 @@
         node.appendChild(el('div', 'permission-headline', event.headline));
 
         var body = el('div', 'permission-body markdown quiet');
-        fillMarkdown(body, event.bodyHtml, null, event.id);
+        fillMarkdown(body, event.bodyHtml);
         if (event.bodyHtml) {
             if (event.expanded) {
                 node.appendChild(body);

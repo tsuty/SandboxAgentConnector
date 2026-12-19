@@ -60,17 +60,6 @@ enum class TranscriptRole {
     @SerialName("error") ERROR,
 }
 
-/** One entry of a task list the agent offered as choices. */
-@Serializable
-data class TranscriptChoice(val label: String, val checked: Boolean = false)
-
-/**
- * A task list found in a Markdown block, kept out of [BlockEvent.html] so it can be rendered as
- * real check boxes. [slot] is the index of the `data-choices` placeholder the HTML left for it.
- */
-@Serializable
-data class TranscriptChoices(val slot: Int, val items: List<TranscriptChoice>)
-
 /**
  * Attachment chip of a `You` block, matching the strip above the prompt editor.
  *
@@ -99,7 +88,6 @@ data class BlockEvent(
     val role: TranscriptRole,
     val html: String = "",
     val streaming: Boolean = false,
-    val choices: List<TranscriptChoices> = emptyList(),
 ) : TranscriptEvent
 
 /** Appends raw text to a streaming block; the text is not Markdown yet, so it is shown as is. */
@@ -110,11 +98,7 @@ data class StreamEvent(val id: String, val text: String) : TranscriptEvent
 /** Replaces the body of a block, which is how a stream gets its Markdown rendering. */
 @Serializable
 @SerialName("blockHtml")
-data class BlockHtmlEvent(
-    val id: String,
-    val html: String,
-    val choices: List<TranscriptChoices> = emptyList(),
-) : TranscriptEvent
+data class BlockHtmlEvent(val id: String, val html: String) : TranscriptEvent
 
 /**
  * Adds chips to a `You` block. They arrive after the prompt itself when a replayed history

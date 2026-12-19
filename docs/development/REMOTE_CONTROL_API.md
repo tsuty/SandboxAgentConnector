@@ -12,8 +12,8 @@ as the API depends on it.
 
 ## 1. Why
 
-A turn can run for a long time, and an agent often stops to ask: a permission card, a question
-card, a choice to send. Answering them away from the desk needs the chats reachable from outside
+A turn can run for a long time, and an agent often stops to ask: a permission card or a question
+card. Answering them away from the desk needs the chats reachable from outside
 the IDE — for example from the browser of a phone on the same LAN: read the open chats, send a
 prompt, stop a turn, answer the cards.
 
@@ -46,8 +46,7 @@ narrow API.
   window draws (§5.3).
 * Sending a prompt to a tab: text only, refused while a turn runs (§6.2).
 * Stopping the turn of a tab (`Stop`).
-* Answering a permission card, a question card (elicitation form) and a choice list (`Send` of a
-  Markdown task list).
+* Answering a permission card and a question card (elicitation form).
 * The bundled transcript document (style sheet, script, icons), so the consumer draws the events
   exactly as the tool window does (§5.4).
 
@@ -199,9 +198,9 @@ Taking them from this plugin at runtime keeps the drawing and the events of the 
 ### 5.5. Actions and results
 
 * `perform` accepts the actions of the document that answer the agent and nothing else:
-  `PermissionAction`, `ElicitationAction` and `SubmitChoicesAction` (in the JSON of
-  `TranscriptProtocol`). Every other action (`OpenFile`, `OpenDiff`, `OpenUrl`, `OpenAttachment`,
-  `CopyBlock`, `CopyText`, `Ready`) is refused.
+  `PermissionAction` and `ElicitationAction` (in the JSON of `TranscriptProtocol`). Every other
+  action (`OpenFile`, `OpenDiff`, `OpenUrl`, `OpenAttachment`, `CopyBlock`, `CopyText`, `Ready`)
+  is refused.
 * Results are a closed set the consumer can show (`RemoteResult`): `DONE`, `TURN_RUNNING`,
   `NO_TURN` (nothing to stop), `NOT_READY`, `EMPTY`, `TAB_GONE`, `ALREADY_ANSWERED`, `INVALID`.
 * When the IDE and a remote user answer the same card, the first answer wins and the other gets
@@ -245,9 +244,6 @@ turn as usual. The prompt is drawn in the transcript like any other.
   not for input from outside.
 * A form answer that fails the schema the host kept is refused as `Invalid` and leaves the form
   open, instead of answering `cancel`.
-* A choice list is sent only when its id names a block of the transcript that offers choices; it
-  is then a prompt like any other (refused while a turn runs). The host does not know which lists
-  a document already sent, so the same list may be sent again, as in the IDE.
 * Empty prompts (`EMPTY`) and prompts longer than 100,000 characters (`INVALID`) are refused.
 
 ### 6.5. Indicator

@@ -329,8 +329,6 @@ pre.stream {
   accent-color: var(--ra-accent, #3574f0);
 }
 
-.choices-actions { display: flex; justify-content: flex-end; gap: 4px; margin-top: 4px; }
-
 .button {
   padding: 2px 10px;
   border: 1px solid var(--ra-border, #c9ccd6);

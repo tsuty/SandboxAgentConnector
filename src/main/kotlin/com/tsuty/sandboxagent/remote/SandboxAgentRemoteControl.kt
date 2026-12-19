@@ -89,8 +89,8 @@ interface RemoteControlSession : Disposable {
 
     /**
      * Performs an action of the transcript document on [tab] — only those that answer the agent:
-     * a permission card, a question card (form) or the `Send` of a choice list. Every other action
-     * of the document (opening files, copying, …) is [RemoteResult.INVALID].
+     * a permission card or a question card (form). Every other action of the document (opening
+     * files, copying, …) is [RemoteResult.INVALID].
      */
     fun perform(tab: RemoteTabRef, actionJson: String): RemoteResult
 

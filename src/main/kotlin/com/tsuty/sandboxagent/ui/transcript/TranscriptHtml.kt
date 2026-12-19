@@ -17,10 +17,11 @@ import com.tsuty.sandboxagent.ui.MarkdownView
  */
 object TranscriptHtml {
 
-    /** A rendered Markdown block: its HTML plus the task lists lifted out of it as choices. */
-    data class Body(val html: String, val choices: List<TranscriptChoices> = emptyList())
-
-    /** Renders [markdown] as one read only fragment; task lists stay the check boxes GFM draws. */
+    /**
+     * Renders [markdown] as one read only fragment. Task lists stay the disabled check boxes GFM
+     * draws: an agent writes them to show a state (a checklist, the steps it did), not to ask for
+     * an answer, so nothing in a block is sent back to it.
+     */
     fun render(markdown: String): String {
         if (markdown.isBlank()) return ""
         val html = sanitize(MarkdownView.toHtmlBody(markdown).removeSurrounding("<body>", "</body>"))
@@ -39,37 +40,6 @@ object TranscriptHtml {
         val spans = CodeHighlighter.highlight(unescape(match.groupValues[2]), language)
             ?: return@replace match.value
         """<pre><code class="language-$language">$spans</code></pre>"""
-    }
-
-    /**
-     * Renders [markdown] with its task lists lifted out: agents offer choices as `- [ ] …`, which
-     * the transcript answers with real check boxes and a `Send` action.
-     *
-     * Every lifted list leaves a `data-choices` placeholder behind, so the answer stays where the
-     * agent wrote it instead of being collected at the end of the block.
-     */
-    fun renderInteractive(markdown: String): Body {
-        if (markdown.isBlank()) return Body("")
-        val segments = MarkdownView.segments(markdown)
-        if (segments.none { it is MarkdownView.Segment.Choices }) return Body(render(markdown))
-        val choices = mutableListOf<TranscriptChoices>()
-        val html = buildString {
-            segments.forEach { segment ->
-                when (segment) {
-                    is MarkdownView.Segment.Prose -> append(render(segment.markdown))
-                    is MarkdownView.Segment.Code -> append(render(fence(segment)))
-                    is MarkdownView.Segment.Choices -> {
-                        val slot = choices.size
-                        choices += TranscriptChoices(
-                            slot = slot,
-                            items = segment.items.map { TranscriptChoice(plainText(it.label), it.checked) },
-                        )
-                        append("""<div class="choices" data-choices="$slot"></div>""")
-                    }
-                }
-            }
-        }
-        return Body(html, choices)
     }
 
     /**
@@ -95,11 +65,7 @@ object TranscriptHtml {
     /** Renders one line of plain text (a notice, the reason a turn ended) as an escaped fragment. */
     fun text(text: String): String = escape(text)
 
-    /** Rebuilds the fence of a code segment, so it is rendered as the code block it was. */
-    private fun fence(segment: MarkdownView.Segment.Code): String =
-        "```" + segment.language.orEmpty() + "\n" + segment.code + "\n```"
-
-    /** Drops the inline emphasis markers, so a choice reads the same as its rendered prose. */
+    /** Drops the inline emphasis markers, so a title or an option reads the same as its rendered prose. */
     fun plainText(markdown: String): String = markdown.replace(EMPHASIS, "").trim()
 
     fun escape(text: String): String = buildString(text.length) {

@@ -46,10 +46,6 @@ class TranscriptProtocolTest {
             TranscriptProtocol.decodeAction("""{"type":"openDiff","toolCallId":"toolu_1","diffIndex":0}"""),
         )
         assertEquals(
-            SubmitChoicesAction("agent-1", "- [x] A"),
-            TranscriptProtocol.decodeAction("""{"type":"submitChoices","id":"agent-1","markdown":"- [x] A"}"""),
-        )
-        assertEquals(
             PermissionAction("req-1", "allow_once"),
             TranscriptProtocol.decodeAction("""{"type":"permission","id":"req-1","optionId":"allow_once"}"""),
         )

@@ -29,7 +29,7 @@
             <code>session/request_permission</code> appears as a permission card in the tool window,
             with a compact diff, a link to the native full diff viewer, and the exact command to be run.</li>
         <li><b>IDE-native chat UI</b> &ndash; Markdown streaming, collapsible thinking log, tool-call cards with
-            live status, plan cards, interactive task-list choices, slash commands and token usage.
+            live status, plan cards, slash commands and token usage.
             The transcript is rendered in an embedded browser (JCEF), with syntax highlighting by the IDE
             lexers; <code>Enter</code> sends and <code>Shift+Enter</code> inserts a newline (rebindable in the
             IDE keymap).</li>

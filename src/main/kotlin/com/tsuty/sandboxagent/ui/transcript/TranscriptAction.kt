@@ -48,11 +48,6 @@ data class CopyBlockAction(val id: String) : TranscriptAction
 @SerialName("copyText")
 data class CopyTextAction(val text: String) : TranscriptAction
 
-/** Sends the task list of a block back as a prompt, with the check marks of the selection. */
-@Serializable
-@SerialName("submitChoices")
-data class SubmitChoicesAction(val id: String, val markdown: String) : TranscriptAction
-
 /** Answers the pending `session/request_permission` of a card. */
 @Serializable
 @SerialName("permission")

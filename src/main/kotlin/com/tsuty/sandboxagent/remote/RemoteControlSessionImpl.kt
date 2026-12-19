@@ -5,7 +5,6 @@ import com.intellij.openapi.diagnostic.Logger
 import com.tsuty.sandboxagent.acp.ElicitationResult
 import com.tsuty.sandboxagent.ui.transcript.ElicitationAction
 import com.tsuty.sandboxagent.ui.transcript.PermissionAction
-import com.tsuty.sandboxagent.ui.transcript.SubmitChoicesAction
 import com.tsuty.sandboxagent.ui.transcript.TranscriptAction
 import com.tsuty.sandboxagent.ui.transcript.TranscriptEvent
 import com.tsuty.sandboxagent.ui.transcript.TranscriptPanel
@@ -72,7 +71,6 @@ internal class RemoteControlSessionImpl(
         val result = when {
             disposed -> RemoteResult.NOT_READY
             action == null -> RemoteResult.INVALID
-            action is SubmitChoicesAction && action.markdown.length > MAX_PROMPT_CHARS -> RemoteResult.INVALID
             else -> target.perform(tab, action)
         }
         audit(describe(action), tab, result)
@@ -95,7 +93,7 @@ internal class RemoteControlSessionImpl(
      */
     private fun decode(json: String): TranscriptAction? =
         when (val action = TranscriptProtocol.decodeAction(json)) {
-            is PermissionAction, is ElicitationAction, is SubmitChoicesAction -> action
+            is PermissionAction, is ElicitationAction -> action
             else -> null
         }
 
@@ -103,7 +101,6 @@ internal class RemoteControlSessionImpl(
         is PermissionAction -> "answered a permission request"
         // The action is input from outside: only the values the protocol knows reach the log.
         is ElicitationAction -> "answered a form (${action.action.takeIf { it in FORM_ACTIONS } ?: "unknown"})"
-        is SubmitChoicesAction -> "sent choices"
         else -> "sent an action that is not taken remotely"
     }
 

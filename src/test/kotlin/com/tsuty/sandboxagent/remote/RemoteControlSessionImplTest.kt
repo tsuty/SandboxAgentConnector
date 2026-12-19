@@ -6,7 +6,6 @@ import com.tsuty.sandboxagent.ui.transcript.ElicitationAction
 import com.tsuty.sandboxagent.ui.transcript.PermissionAction
 import com.tsuty.sandboxagent.ui.transcript.ResetEvent
 import com.tsuty.sandboxagent.ui.transcript.StreamEvent
-import com.tsuty.sandboxagent.ui.transcript.SubmitChoicesAction
 import com.tsuty.sandboxagent.ui.transcript.TranscriptAction
 import com.tsuty.sandboxagent.ui.transcript.TranscriptPanel
 import kotlin.test.AfterTest
@@ -112,7 +111,6 @@ class RemoteControlSessionImplTest {
         val taken = listOf(
             """{"type":"permission","id":"p","optionId":"allow"}""",
             """{"type":"elicitation","id":"f","action":"decline"}""",
-            """{"type":"submitChoices","id":"agent-1","markdown":"- [x] A"}""",
         )
         val refused = listOf(
             """{"type":"openFile","path":"/etc/passwd"}""",
@@ -121,6 +119,8 @@ class RemoteControlSessionImplTest {
             """{"type":"copyBlock","id":"agent-1"}""",
             """{"type":"openDiff","toolCallId":"t","diffIndex":0}""",
             """{"type":"openAttachment","key":"k"}""",
+            // The task lists of an answer are no longer sent back as choices.
+            """{"type":"submitChoices","id":"agent-1","markdown":"- [x] A"}""",
             """{"type":"ready"}""",
             """{"type":"unknown"}""",
             "not json",
@@ -133,7 +133,6 @@ class RemoteControlSessionImplTest {
             listOf(
                 PermissionAction("p", "allow"),
                 ElicitationAction("f", "decline"),
-                SubmitChoicesAction("agent-1", "- [x] A"),
             ),
             target.actions,
         )

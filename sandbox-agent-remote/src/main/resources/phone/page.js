@@ -393,7 +393,7 @@
     // ---------------------------------------------------------------- the transcript's actions
 
     /** Only what answers the agent goes to the IDE; links do nothing on the phone. */
-    var ANSWERS = {permission: true, elicitation: true, submitChoices: true};
+    var ANSWERS = {permission: true, elicitation: true};
 
     window.transcriptHost = function (json) {
         var action;

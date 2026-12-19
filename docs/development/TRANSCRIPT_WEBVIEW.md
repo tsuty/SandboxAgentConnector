@@ -42,7 +42,7 @@ adapter has to be rewritten.
 | Rendering mode | **off-screen rendering (OSR)**, so IDE popups (`SlashCommandPopup`, `AttachFilePopup`, `SessionHistoryPopup`, `FlatControls`) can never be hidden behind a native child window. |
 | CSS | **bundled**, derived from the GitHub-like Markdown stylesheet; no dependency on internal resources of the bundled Markdown plugin. |
 | Markdown → HTML | **Kotlin side**, `org.intellij.markdown` GFM (reuses `MarkdownView.toHtmlBody`). |
-| HTML scope | the **whole transcript**: prose, tool call cards, tool call groups, diff lines, anchors, choices, and the permission card (kept inline). |
+| HTML scope | the **whole transcript**: prose, tool call cards, tool call groups, diff lines, anchors, and the permission and question cards (kept inline). |
 | Stays Swing | `PromptInputPanel`, toolbars, `ThinkingStatusPanel`, `ContextChipsPanel`, all popups. |
 | No JCEF available | a plain text fallback view plus a notice; the Swing renderer is **not** kept. |
 | In-transcript search | own implementation (search bar inside the document). |
@@ -122,9 +122,9 @@ transcript instead of doubling it.
 | `reset` | `sessionId` | drop every entry (session switch, reconnect) |
 | `theme` | `tokens`, `dark` | set CSS custom properties; the DOM is kept, so scroll position and folding survive a theme change |
 | `agent` | `name`, `iconSymbol` | title of the agent blocks and the `ra-icon-agent` symbol of the sprite, as the selected ACP agent presents itself (see `ICONS.md`) |
-| `block` | `id`, `role`, `html`, `streaming`, `choices` | add a transcript block |
+| `block` | `id`, `role`, `html`, `streaming` | add a transcript block |
 | `stream` | `id`, `text` | append raw text to a streaming block, below its latest Markdown rendering if any |
-| `blockHtml` | `id`, `html`, `choices` | replace the body of a block with its rendered Markdown |
+| `blockHtml` | `id`, `html` | replace the body of a block with its rendered Markdown |
 | `attachments` | `id`, `chips` | add attachment chips to a `USER` block (a replay reports them after the prompt) |
 | `images` | `id`, `sources`, `alt` | add images below an agent block, outside its body (a `blockHtml` leaves them); `sources` are `data:` URIs of a raster type |
 | `compaction` | `id`, `headline`, `running`, `failed`, `summaryHtml` | add a compaction of the context, or redraw the entry of `id` where it stands, keeping its summary open or closed |
@@ -197,7 +197,7 @@ Tool call payload (the fields are what `ToolCallPresentation` already computes):
 One `JBCefJSQuery` carries a JSON object; the host dispatches on its `type`:
 
 `ready`, `openFile{path,line}`, `openDiff{toolCallId,diffIndex}`, `openUrl{url}`,
-`openAttachment{key}`, `copyBlock{id}`, `copyText{text}`, `submitChoices{id,markdown}`,
+`openAttachment{key}`, `copyBlock{id}`, `copyText{text}`,
 `permission{id,optionId}`, `elicitation{id,action,content}` (`action` is `accept`, `decline` or `cancel`; `content` holds the values for `accept`).
 
 `openFile` / `openDiff` reuse `ToolCallPresentation.openFile` / `openFullDiff`, so the IDE side of
@@ -272,7 +272,8 @@ out gets three fresh ones.
   the turn they just started, and the pinning above follows it from there on. While there is
   anything below the viewport, a `down.svg` button floats over the bottom right corner and jumps
   to the newest entry; it sits above the search bar the same way the toast does.
-* GFM task lists become check boxes with a `Send` action, except in read-only blocks (`PLAN`).
+* GFM task lists stay the disabled check boxes GFM draws, in every block: agents write them to
+  show a state, not to ask, so nothing in a block is sent back as a prompt.
 * `Copy` on a message copies the Markdown source the agent wrote.
 * Icons are svg files under `icons/transcript/`, inlined as one `<symbol>` sprite and referred to
   by name (`<use href="#ra-icon-execute">`); `transcript.js` holds no drawing of its own, and the

@@ -47,7 +47,7 @@ The phone follows the shape of the IDE: the projects → a project → its chat 
   marked while a turn runs or an answer is awaited. Read Only tabs are not listed.
 * **A chat**: its transcript, drawn by the bundled transcript document (the same HTML, CSS and
   script as the tool window, taken from the API at runtime), a prompt field with `Send`, and
-  `Stop` while a turn runs. Permission cards, question cards and choice lists are answered in the
+  `Stop` while a turn runs. Permission cards and question cards are answered in the
   transcript, as in the IDE.
 * **Not offered** (the API offers none of it): the session history, a new session, Mode / Model,
   attachments, files. The links of the transcript (files, diffs, attachments, web links) do

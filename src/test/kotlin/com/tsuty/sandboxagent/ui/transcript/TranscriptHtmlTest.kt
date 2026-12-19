@@ -92,28 +92,6 @@ class TranscriptHtmlTest {
         assertEquals("a &lt; b", TranscriptHtml.sanitize("a < b"))
     }
 
-    @Test
-    fun `a task list is lifted out of the block as choices`() {
-        val body = TranscriptHtml.renderInteractive("Pick one:\n\n- [ ] Option A\n- [x] **Option B**\n\nThanks.")
-
-        assertTrue(body.html.contains("""<div class="choices" data-choices="0"></div>"""), body.html)
-        assertEquals(
-            listOf(TranscriptChoice("Option A", false), TranscriptChoice("Option B", true)),
-            body.choices.single().items,
-        )
-        // The prose around the list stays where the agent wrote it.
-        assertTrue(body.html.indexOf("Pick one") < body.html.indexOf("data-choices"), body.html)
-        assertTrue(body.html.indexOf("data-choices") < body.html.indexOf("Thanks"), body.html)
-    }
-
-    @Test
-    fun `a block without a task list is rendered as one fragment`() {
-        val body = TranscriptHtml.renderInteractive("Just **prose**.")
-
-        assertTrue(body.choices.isEmpty())
-        assertTrue(body.html.contains("<strong>prose</strong>"), body.html)
-    }
-
     /**
      * The tokens of a fence are colored by the lexer of the IDE ([CodeHighlighter]); without an
      * IDE to ask, the fence keeps the escaped text it had instead of losing its content.
@@ -128,13 +106,17 @@ class TranscriptHtmlTest {
         assertTrue(html.contains("&lt;b&gt;"), html)
     }
 
-    /** A read only block (the plan) keeps its task list as the check boxes GFM draws. */
+    /**
+     * A task list, in an answer as in the plan, keeps the check boxes GFM draws, disabled: agents
+     * write them to show a state rather than to ask, so nothing in a block is sent back.
+     */
     @Test
     fun `a rendered task list keeps its check boxes disabled`() {
-        val html = TranscriptHtml.render("- [x] done\n- [ ] open")
+        val html = TranscriptHtml.render("Pick one:\n\n- [x] done\n- [ ] open\n\nThanks.")
 
-        assertTrue(html.contains("""type="checkbox""""), html)
-        assertTrue(html.contains("disabled"), html)
+        assertEquals(2, Regex("""<input[^>]*type="checkbox"[^>]*disabled""").findAll(html).count(), html)
+        assertFalse(html.contains("data-choices"), html)
+        assertTrue(html.indexOf("Pick one") < html.indexOf("checkbox") && html.indexOf("checkbox") < html.indexOf("Thanks"), html)
     }
 
     @Test

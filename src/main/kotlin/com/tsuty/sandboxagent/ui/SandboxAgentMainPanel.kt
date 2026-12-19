@@ -75,8 +75,7 @@ class SandboxAgentMainPanel(
      */
     private val readOnly = service.isReadOnly
 
-    // Choices the agent offers as a Markdown task list are answered straight from the transcript.
-    private val chatLog = TranscriptPanel(project, agent = { service.agent() }) { submitPrompt(it) }
+    private val chatLog = TranscriptPanel(project, agent = { service.agent() })
     private val chips = ContextChipsPanel(project)
     private val promptInput = PromptInputPanel(project) { submitPrompt(it) }
 
@@ -425,7 +424,6 @@ class SandboxAgentMainPanel(
             TranscriptPanel.RemoteAnswer.Answered -> RemoteResult.DONE
             TranscriptPanel.RemoteAnswer.AlreadyAnswered -> RemoteResult.ALREADY_ANSWERED
             TranscriptPanel.RemoteAnswer.Invalid -> RemoteResult.INVALID
-            is TranscriptPanel.RemoteAnswer.Prompt -> sendRemotePrompt(answer.text)
         }
     }
 

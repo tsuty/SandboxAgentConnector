@@ -53,16 +53,11 @@ import javax.swing.Timer
  * events into [TranscriptEvent]s for the document that does the drawing (see [TranscriptView]).
  *
  * Every method must be called on the EDT.
- *
- * [onSubmitPrompt] sends a follow up prompt on behalf of the transcript: agents offer choices as a
- * Markdown task list, which the document renders as check boxes with a `Send` action. It returns
- * `false` when the prompt could not be sent.
  */
 class TranscriptPanel(
     private val project: Project,
     /** The agent of the tab, whose name and drawing head its blocks; `null` uses the bundled ones. */
     private val agent: () -> AgentEntry? = { null },
-    private val onSubmitPrompt: (String) -> Boolean = { false },
 ) : JPanel(BorderLayout()), Disposable {
 
     private val view: TranscriptView =
@@ -129,9 +124,6 @@ class TranscriptPanel(
 
     /** Forms the agent waits for, by the id of their request. */
     private val elicitations = mutableMapOf<String, PendingForm>()
-
-    /** Blocks that offer a Markdown task list as choices, the only ones a remote `Send` may name. */
-    private val choiceBlocks = mutableSetOf<String>()
 
     /**
      * The transcript as a document has to be told it, kept here for the documents outside this
@@ -348,8 +340,7 @@ class TranscriptPanel(
     /** Shows or refreshes the plan reported by a `plan` session update. */
     fun showPlan(entries: List<PlanEntry>) {
         // Written as a GFM task list so the document draws real check boxes; the running task is
-        // the only one emphasized. The plan is read only, so they stay check boxes and never
-        // become an answerable choice.
+        // the only one emphasized.
         val text = entries.joinToString("\n") { entry ->
             when (entry.status) {
                 "completed" -> "- [x] ${entry.content}"
@@ -362,7 +353,7 @@ class TranscriptPanel(
             post(BlockHtmlEvent(id, TranscriptHtml.render(text)))
             return
         }
-        planId = block(TranscriptRole.PLAN, text, interactive = false)
+        planId = block(TranscriptRole.PLAN, text)
     }
 
     /**
@@ -488,7 +479,6 @@ class TranscriptPanel(
         toolCalls.clear()
         permissions.clear()
         compactions.clear()
-        choiceBlocks.clear()
         post(ResetEvent())
     }
 
@@ -536,17 +526,11 @@ class TranscriptPanel(
      * Adds a block of the conversation. Anything but a tool call closes the open group, which is
      * what makes a group span exactly the calls between two entries of the conversation.
      */
-    private fun block(role: TranscriptRole, text: String, interactive: Boolean = true): String {
+    private fun block(role: TranscriptRole, text: String): String {
         endStreaming()
         closeGroup()
         val id = nextId(role.name.lowercase())
-        val body = if (interactive && role == TranscriptRole.AGENT) {
-            TranscriptHtml.renderInteractive(text)
-        } else {
-            TranscriptHtml.Body(TranscriptHtml.render(text))
-        }
-        post(BlockEvent(id = id, role = role, html = body.html, choices = body.choices))
-        if (body.choices.isNotEmpty()) choiceBlocks += id
+        post(BlockEvent(id = id, role = role, html = TranscriptHtml.render(text)))
         if (role == TranscriptRole.USER || role == TranscriptRole.AGENT) {
             sources[id] = text
             lastMessageId = id
@@ -588,9 +572,7 @@ class TranscriptPanel(
         val text = streamed.toString()
         if (text.isBlank()) return
         sources[id] = text
-        val body = TranscriptHtml.renderInteractive(text)
-        if (body.choices.isNotEmpty()) choiceBlocks += id else choiceBlocks -= id
-        post(BlockHtmlEvent(id, body.html, body.choices))
+        post(BlockHtmlEvent(id, TranscriptHtml.render(text)))
     }
 
     private fun anchorTurnEnd() {
@@ -637,7 +619,6 @@ class TranscriptPanel(
             is OpenAttachmentAction -> followAttachment(action.key)
             is CopyBlockAction -> copy(sources[action.id])
             is CopyTextAction -> copy(action.text)
-            is SubmitChoicesAction -> onSubmitPrompt(action.markdown)
             is PermissionAction -> answerPermission(action)
             is ElicitationAction -> answerElicitation(action)
         }
@@ -703,9 +684,6 @@ class TranscriptPanel(
 
         /** The answer does not fit the card; the card is left waiting. */
         data object Invalid : RemoteAnswer
-
-        /** The choices of a block were sent: [text] is to be sent as a prompt by the caller. */
-        data class Prompt(val text: String) : RemoteAnswer
     }
 
     /**
@@ -755,9 +733,6 @@ class TranscriptPanel(
                 else -> RemoteAnswer.Invalid
             }
         }
-
-        is SubmitChoicesAction ->
-            if (action.id in choiceBlocks && action.markdown.isNotBlank()) RemoteAnswer.Prompt(action.markdown) else RemoteAnswer.Invalid
 
         else -> RemoteAnswer.Invalid
     }
