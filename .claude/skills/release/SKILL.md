@@ -16,6 +16,23 @@ maintainer, and fix this skill in the same change.
 
 Sandbox Agent Remote (`sandbox-agent-remote/`) is not part of this release; it has its own (`/release-remote`).
 
+## Asking the maintainer
+
+Every point below where you wait for the maintainer (the version, the draft of the change notes, the merge,
+the push) is a question with the `AskUserQuestion` tool, so that it is answered in a form; never end the turn
+with a question in plain text instead. The maintainer may see only the form, so each question carries what it
+is about:
+
+- **Version:** the proposed version as the first option (Recommended), with the previous release in its
+  description.
+- **Change notes:** the full draft in the `preview` of the approving option, as it goes into `plugin.xml`.
+  Corrections come through "Other"; ask again with the revised draft.
+- **Merge:** the commit, the results of the checks and the open checklist items in the question.
+- **Push:** the tag message (`git tag -l v<version> --format='%(contents)'`) in the `preview` of the option
+  that pushes both `main` and the tag; offer pushing `main` only and not pushing as the other options.
+
+Only an answer in the form counts as the confirmation; a task notification or your own earlier message is not.
+
 ## 1. Check the starting point
 
 - The working tree has no changes to tracked files, and `main` has everything that is to be released.
