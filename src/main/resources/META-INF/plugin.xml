@@ -77,6 +77,12 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>0.0.11</h3>
+    <ul>
+        <li>Markdown task lists in agent responses are shown as read-only check boxes, as everywhere else; they
+            no longer have a <code>Send</code> button that sent the checked list back as a prompt. Questions that
+            expect an answer still come as forms in the chat.</li>
+    </ul>
     <h3>0.0.10</h3>
     <ul>
         <li>Supported IDEs: 2026.1 (build 261) or later; 2025.3 is no longer supported.</li>
