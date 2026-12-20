@@ -77,6 +77,14 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>0.0.12</h3>
+    <ul>
+        <li><code>Enter</code> and <code>Shift+Enter</code> are no longer taken by the chat in other text areas of
+            the IDE, such as <code>System prompt (appended)</code> in the settings: they send a prompt and insert a
+            newline only in the prompt input.</li>
+        <li>The chat keeps updating while a modal dialog is open in the IDE; the agent's output used to wait until
+            the dialog was closed.</li>
+    </ul>
     <h3>0.0.11</h3>
     <ul>
         <li>Markdown task lists in agent responses are shown as read-only check boxes, as everywhere else; they
