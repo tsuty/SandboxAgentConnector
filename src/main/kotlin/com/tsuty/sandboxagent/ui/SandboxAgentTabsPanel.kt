@@ -5,6 +5,7 @@ import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
@@ -538,9 +539,14 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
         tabStrip.repaint()
     }
 
+    /**
+     * Runs [action] on the EDT. Only Swing state is touched, so it runs under a modal dialog too:
+     * otherwise a dialog left open in the IDE (a remote user's turn, say) holds back every event of
+     * the agent, and the transcript arrives all at once when the dialog closes.
+     */
     private fun onEdt(action: () -> Unit) {
         val application = ApplicationManager.getApplication()
-        if (application.isDispatchThread) action() else application.invokeLater({ action() }, project.disposed)
+        if (application.isDispatchThread) action() else application.invokeLater({ action() }, ModalityState.any(), project.disposed)
     }
 
     override fun dispose() {

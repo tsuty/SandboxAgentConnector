@@ -6,6 +6,7 @@ import com.intellij.openapi.Disposable
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonShortcuts
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.editor.colors.EditorColorsListener
 import com.intellij.openapi.editor.colors.EditorColorsManager
@@ -444,10 +445,11 @@ class TranscriptPanel(
         takePending: () -> Boolean,
     ) {
         request.onResolved {
-            ApplicationManager.getApplication().invokeLater {
+            // Under a modal dialog too, like the events of the agent (see `SandboxAgentMainPanel`).
+            ApplicationManager.getApplication().invokeLater({
                 if (!takePending()) return@invokeLater
                 post(if (elicitation) ElicitationResolvedEvent(id, "Cancelled") else PermissionResolvedEvent(id, "Cancelled"))
-            }
+            }, ModalityState.any())
         }
     }
 

@@ -7,6 +7,7 @@ import com.intellij.ui.components.ActionLink
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.keymap.KeymapManagerListener
 import com.intellij.openapi.keymap.KeymapUtil
 import com.intellij.openapi.project.Project
@@ -865,9 +866,14 @@ class SandboxAgentMainPanel(
         else -> n.toString()
     }
 
+    /**
+     * Runs [action] on the EDT. Only Swing state is touched, so it runs under a modal dialog too:
+     * otherwise a dialog left open in the IDE (a remote user's turn, say) holds back every event of
+     * the agent, and the transcript arrives all at once when the dialog closes.
+     */
     private fun onEdt(action: () -> Unit) {
         val application = ApplicationManager.getApplication()
-        if (application.isDispatchThread) action() else application.invokeLater({ action() }, project.disposed)
+        if (application.isDispatchThread) action() else application.invokeLater({ action() }, ModalityState.any(), project.disposed)
     }
 
     /**
