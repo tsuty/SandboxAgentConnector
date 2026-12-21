@@ -587,7 +587,7 @@ class TranscriptPanel(
         group?.let { return it }
         val opened = OpenGroup(nextId("group"), if (timed) System.currentTimeMillis() else null)
         group = opened
-        post(GroupEvent(id = opened.id, timed = timed))
+        post(GroupEvent(id = opened.id, timed = timed, startedAt = opened.startedAt))
         return opened
     }
 

@@ -389,7 +389,11 @@
             button.insertBefore(spinner, button.querySelector('.anchor-text'));
             node.appendChild(button);
             node.appendChild(body);
-            group = {node: node, body: body, anchor: button, timed: event.timed !== false, start: Date.now()};
+            // An open group sent mid-run (a document that connected or loaded late) says how
+            // long it has run so far: the count goes on from there, on this document's clock.
+            var start = Date.now();
+            if (!event.closed && typeof event.elapsedMs === 'number') start -= event.elapsedMs;
+            group = {node: node, body: body, anchor: button, timed: event.timed !== false, start: start};
             groups[event.id] = group;
             entries[event.id] = group;
             append(node);

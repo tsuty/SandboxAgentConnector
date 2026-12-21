@@ -76,8 +76,15 @@ object TranscriptProtocol {
         classDiscriminator = "type"
     }
 
-    fun encode(events: List<TranscriptEvent>): String =
-        json.encodeToString(ListSerializer(TranscriptEvent.serializer()), events)
+    /**
+     * [events] as the document takes them, sent at [now]: an open group carries how long it has
+     * run so far (see [GroupEvent.sentAt]), however long ago it was posted.
+     */
+    fun encode(events: List<TranscriptEvent>, now: Long = System.currentTimeMillis()): String =
+        json.encodeToString(
+            ListSerializer(TranscriptEvent.serializer()),
+            events.map { if (it is GroupEvent) it.sentAt(now) else it },
+        )
 
     /** `null` for a message this host does not understand. */
     fun decodeAction(payload: String): TranscriptAction? =

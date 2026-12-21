@@ -143,7 +143,11 @@ seven kinds of block, the host does not describe them.
 
 The elapsed seconds of a group are counted by the document itself, so no clock is shared: `timed`
 says whether the run is happening now (a replayed history is not) and `elapsedMs` is its final
-duration. An attachment chip carries the `key` of its attachment instead of a path, because
+duration. An open group can reach a document long after it was opened — a remote document that
+connects mid-run, or one loaded again, is filled by replaying the log — so an open, timed group
+carries in `elapsedMs` how long it has run when it is sent: the host turns its own start time into
+that duration as it encodes the event (`GroupEvent.sentAt`), and the document counts on from it on
+its own clock. An attachment chip carries the `key` of its attachment instead of a path, because
 following it is the host's business (see `openAttachment` below).
 
 The `tokens` of a `theme` event are the CSS custom properties `transcript.css` is written against

@@ -1,6 +1,7 @@
 package com.tsuty.sandboxagent.ui.transcript
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -32,6 +33,37 @@ class TranscriptProtocolTest {
         assertTrue(json.contains(""""type":"group","id":"group-3""""), json)
         assertTrue(json.contains(""""type":"turnEnd""""), json)
         assertTrue(json.contains("""{"type":"toast","text":"Copied to clipboard"}"""), json)
+    }
+
+    @Test
+    fun `an open group carries how long it has run when it is sent`() {
+        val open = GroupEvent(id = "group-1", startedAt = 1_000)
+
+        val json = TranscriptProtocol.encode(listOf(open), now = 91_000)
+
+        assertEquals(
+            """[{"type":"group","id":"group-1","timed":true,"closed":false,"elapsedMs":90000}]""",
+            json,
+        )
+    }
+
+    @Test
+    fun `the host clock of a group never goes on the wire`() {
+        val json = TranscriptProtocol.encode(
+            listOf(
+                GroupEvent(id = "group-1", closed = true, elapsedMs = 12_000, startedAt = 1_000),
+                GroupEvent(id = "group-2", timed = false),
+                GroupEvent(id = "group-3", startedAt = 5_000),
+            ),
+            now = 4_000,
+        )
+
+        assertFalse(json.contains("startedAt"), json)
+        // A closed group keeps its final duration, an untimed one has none to tell.
+        assertTrue(json.contains(""""id":"group-1","timed":true,"closed":true,"elapsedMs":12000"""), json)
+        assertTrue(json.contains(""""id":"group-2","timed":false,"closed":false,"elapsedMs":null"""), json)
+        // A clock that went back never makes the run negative.
+        assertTrue(json.contains(""""id":"group-3","timed":true,"closed":false,"elapsedMs":0"""), json)
     }
 
     @Test

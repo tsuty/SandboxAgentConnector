@@ -2,6 +2,7 @@ package com.tsuty.sandboxagent.ui.transcript
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.JsonElement
 
 /**
@@ -138,6 +139,12 @@ data class CompactionEvent(
  * The elapsed time is counted by the document itself: [timed] tells it whether this run is
  * happening now (a replayed history is not, so it only reports `Worked`), and [elapsedMs] is the
  * final duration once the group is closed.
+ *
+ * An open group reaches a document when it is opened, but also later — a remote document that
+ * connects mid-run, or one loaded again, is filled by replaying the log. [startedAt] is when the
+ * run began on the host's clock; it never goes on the wire itself (the document runs on another
+ * clock), [TranscriptProtocol.encode] turns it into the [elapsedMs] of the open group so far, and
+ * the document counts on from there.
  */
 @Serializable
 @SerialName("group")
@@ -146,7 +153,14 @@ data class GroupEvent(
     val timed: Boolean = true,
     val closed: Boolean = false,
     val elapsedMs: Long? = null,
-) : TranscriptEvent
+    @Transient val startedAt: Long? = null,
+) : TranscriptEvent {
+
+    /** This event as it is sent at [now]: an open, timed group carries the time it ran so far. */
+    fun sentAt(now: Long): GroupEvent =
+        if (closed || !timed || startedAt == null) this
+        else copy(elapsedMs = (now - startedAt).coerceAtLeast(0))
+}
 
 /** One clickable piece of a flat tool call line (see `ToolCallPresentation.FlatTarget`). */
 @Serializable
