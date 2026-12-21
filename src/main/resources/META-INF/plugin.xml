@@ -77,6 +77,11 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>0.0.13</h3>
+    <ul>
+        <li>The <code>Working…</code> time of a running group of tool calls counts from when the run began, also
+            in a chat opened or reloaded while the run goes on; it used to start again from zero.</li>
+    </ul>
     <h3>0.0.12</h3>
     <ul>
         <li><code>Enter</code> and <code>Shift+Enter</code> are no longer taken by the chat in other text areas of
