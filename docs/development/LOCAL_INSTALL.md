@@ -15,7 +15,7 @@ Publishing and signing for JetBrains Marketplace (`publishPlugin` / `signPlugin`
 | Target IDE | JetBrains IDE with build number `261` (2026.1 branch) or later, with the Markdown and Web Browser (JCEF) plugins enabled (IntelliJ IDEA, GoLand, WebStorm, PyCharm, etc.) |
 | Network | Required during the initial build to download the IntelliJ Platform and dependencies |
 
-The plugin declares two mandatory dependencies (`com.intellij.modules.platform` and `org.intellij.plugins.markdown`) and one optional dependency (`org.jetbrains.plugins.terminal`).
+The plugin declares three mandatory dependencies (`com.intellij.modules.platform`, `org.intellij.plugins.markdown` and `com.intellij.modules.jcef`) and one optional dependency (`org.jetbrains.plugins.terminal`).
 The Markdown plugin is bundled with most JetBrains IDEs, so the plugin can also be used in IDEs tailored for specific languages, but it **cannot be installed or enabled in IDEs where the Markdown plugin is missing or disabled**. The same goes for the bundled Web Browser (JCEF) plugin from 2026.2 on; in 2026.1 JCEF is part of the platform.
 The Terminal plugin is used for the "Open Sandbox Terminal" feature; if it is missing, that specific feature will be unavailable, but the rest of the plugin will function normally.
 
