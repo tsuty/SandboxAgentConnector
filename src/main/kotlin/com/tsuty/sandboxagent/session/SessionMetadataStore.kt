@@ -60,6 +60,19 @@ class SessionMetadataStore : PersistentStateComponent<SessionMetadataStore.State
         mutate(sessionId) { it.renameOverride = normalized }
     }
 
+    /**
+     * Replaces the title override of [sessionId] with [stored], the form the agent stored
+     * [requested] in. `false` when the override is no longer [requested]: the session was renamed
+     * again or deleted while the agent was answering, and that wins.
+     */
+    @Synchronized
+    fun confirmRename(sessionId: String, requested: String, stored: String): Boolean {
+        val existing = find(sessionId) ?: return false
+        if (existing.renameOverride != requested) return false
+        existing.renameOverride = stored
+        return true
+    }
+
     @Synchronized
     fun renameOverride(sessionId: String): String? = find(sessionId)?.renameOverride
 

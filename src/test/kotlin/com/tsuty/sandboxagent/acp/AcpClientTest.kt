@@ -424,6 +424,36 @@ class AcpClientTest {
         assertTrue(withTimeout(2_000) { deferred.await() }.isSuccess)
     }
 
+    /** The outcome of `session/set_title` for an agent answering with [answer] (`result` or `error`). */
+    private fun setTitleAnswered(answer: String): Result<String> = runBlocking {
+        val sent = mutableListOf<String>()
+        val client = AcpClient(writeLine = { sent += it })
+        val deferred = async { runCatching { client.setSessionTitle("sess_1", "Fix  the parser") } }
+        val request = awaitRequest(sent)
+        assertEquals(AcpMethods.SESSION_SET_TITLE, request.method)
+        assertEquals("sess_1", request.params!!.jsonObject["sessionId"]!!.jsonPrimitive.content)
+        assertEquals("Fix  the parser", request.params!!.jsonObject["title"]!!.jsonPrimitive.content)
+        client.handleStdoutChunk("""{"jsonrpc":"2.0","id":${request.id.content},$answer}""" + "\n")
+        withTimeout(2_000) { deferred.await() }
+    }
+
+    @Test
+    fun `session set_title returns the title the agent stored`() {
+        assertEquals("Fix the parser", setTitleAnswered(""""result":{"title":"Fix the parser"}""").getOrThrow())
+    }
+
+    @Test
+    fun `session set_title falls back to the requested title when the agent names none`() {
+        assertEquals("Fix  the parser", setTitleAnswered(""""result":{}""").getOrThrow())
+        assertEquals("Fix  the parser", setTitleAnswered(""""result":null""").getOrThrow())
+    }
+
+    @Test
+    fun `session set_title fails when the agent refuses the title`() {
+        val failure = setTitleAnswered(""""error":{"code":-32602,"message":"Title too long"}""").exceptionOrNull()
+        assertTrue(failure is AcpSandboxException)
+    }
+
     @Test
     fun `a boolean config option is set with its type and a JSON boolean`() = runBlocking {
         val sent = mutableListOf<String>()

@@ -406,6 +406,18 @@ class AcpClient(
     }
 
     /**
+     * Renames a session on the agent side and returns the title the agent stored: the one to show,
+     * since it may have been normalized. An agent that does not name it stored [title] as is.
+     */
+    suspend fun setSessionTitle(sessionId: String, title: String): String =
+        reportedState(
+            AcpMethods.SESSION_SET_TITLE,
+            SessionSetTitleResult.serializer(),
+            json.encodeToJsonElement(SessionSetTitleParams.serializer(), SessionSetTitleParams(sessionId, title)),
+            SessionSetTitleResult(),
+        ).title?.takeIf { it.isNotBlank() } ?: title
+
+    /**
      * Runs a prompt turn. The turn is finished exactly when this response arrives, so no
      * timeout is applied: a turn may legitimately run for a long time, and a dying sandbox
      * fails the request through [failPending].

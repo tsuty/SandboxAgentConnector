@@ -540,9 +540,14 @@ object SessionActions {
 
     /** `true` when the user confirmed a new title. */
     fun rename(project: Project, service: SandboxAgentService, entry: SessionListEntry): Boolean {
+        val scope = if (service.canSetSessionTitles) {
+            "the agent is told as well"
+        } else {
+            "stored locally, the agent is not notified"
+        }
         val title = Messages.showInputDialog(
             project,
-            "New title of \"${entry.presentableTitle()}\" (stored locally, the agent is not notified):",
+            "New title of \"${entry.presentableTitle()}\" ($scope):",
             "Rename Session",
             null,
             entry.title.orEmpty(),

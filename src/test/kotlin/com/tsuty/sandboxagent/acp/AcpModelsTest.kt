@@ -545,7 +545,7 @@ class AcpModelsTest {
               "protocolVersion": 1,
               "agentCapabilities": {
                 "loadSession": true,
-                "sessionCapabilities": { "list": {}, "resume": true, "delete": false, "systemPrompt": {} }
+                "sessionCapabilities": { "list": {}, "resume": true, "delete": false, "systemPrompt": {}, "title": {} }
               }
             }
         """.trimIndent()
@@ -556,6 +556,7 @@ class AcpModelsTest {
         assertEquals(true, capabilities.sessionCapabilities?.resume)
         assertEquals(false, capabilities.sessionCapabilities?.delete)
         assertEquals(true, capabilities.sessionCapabilities?.systemPrompt)
+        assertEquals(true, capabilities.sessionCapabilities?.title)
     }
 
     @Test

@@ -66,6 +66,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `session/list` | Yes | When `sessionCapabilities.list` is declared; pages are followed. |
 | `session/delete` | Yes | When `sessionCapabilities.delete` is declared. |
 | `session/close` | Yes | When `sessionCapabilities.close` is declared: for the session left by `New session`, by entering another session, and by closing the tab or the connection. Best effort, waits at most 3 s. |
+| `session/set_title` | Yes | When `sessionCapabilities.title` is declared: `Rename` sends the new title, and the title the agent stored is the one shown. The local title applies either way; a refusal is told as a notice. Clearing the local title sends nothing, since the method cannot clear one. |
 | `session/prompt` | Partial | See §5 for the content sent. No timeout. A JSON-RPC error ends the turn with the plugin's own stop reason (§5); `-32000` asks the user to sign the agent in inside the sandbox, and the prompt is not sent again by itself. |
 | `session/cancel` | Yes | Pending permission requests and forms are answered as cancelled. |
 | `session/set_mode` | Yes | |
@@ -163,7 +164,7 @@ that only clarified wording are left out.
 | v1.20.0 | Subagent sessions (`subagents` capability, `subagent_update`, `session_message`, …) | No |
 | v1.23.0 | Authentication status (`auth.status` capability, `auth/status`, `auth/status_update`) | No |
 | v1.23.0 | `speed` config option category | Yes (as an option without a fixed slot) |
-| v1.24.0 | Session titles (`sessionCapabilities.title`, `session/set_title`) | No (renaming a session in the history changes only the local title) |
+| v1.24.0 | Session titles (`sessionCapabilities.title`, `session/set_title`) | Yes |
 | v1.26.0 | Session options (`sessionCapabilities.options`, `session/options`, initial `configOptions` on `session/new` / `session/load` / `session/resume`) | No (sessions start with the defaults of the agent) |
 
 ---

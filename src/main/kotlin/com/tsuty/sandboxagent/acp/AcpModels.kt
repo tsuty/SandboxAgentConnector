@@ -131,6 +131,7 @@ object AcpMethods {
     const val SESSION_RESUME = "session/resume"
     const val SESSION_DELETE = "session/delete"
     const val SESSION_CLOSE = "session/close"
+    const val SESSION_SET_TITLE = "session/set_title"
     const val SESSION_PROMPT = "session/prompt"
     const val SESSION_CANCEL = "session/cancel"
     const val SESSION_SET_MODE = "session/set_mode"
@@ -318,6 +319,8 @@ data class SessionCapabilities(
     @Serializable(with = FlexibleBooleanSerializer::class) val delete: Boolean = false,
     /** `systemPrompt` on `session/new` / `load` / `resume`; `{}` means the `append` mode (ACP v1.16). */
     @Serializable(with = FlexibleBooleanSerializer::class) val systemPrompt: Boolean = false,
+    /** `session/set_title` (ACP v1.24). */
+    @Serializable(with = FlexibleBooleanSerializer::class) val title: Boolean = false,
 )
 
 @Serializable
@@ -889,6 +892,19 @@ class SessionDeleteResult
 @Serializable
 data class SessionCloseParams(
     val sessionId: String,
+)
+
+/** Only sent to an agent declaring `sessionCapabilities.title`; the session need not be open. */
+@Serializable
+data class SessionSetTitleParams(
+    val sessionId: String,
+    val title: String,
+)
+
+/** [title] is the one the agent stored, which it may have normalized. */
+@Serializable
+data class SessionSetTitleResult(
+    val title: String? = null,
 )
 
 @Serializable

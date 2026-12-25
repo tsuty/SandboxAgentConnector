@@ -740,6 +740,10 @@ class SandboxAgentService(
     val canDeleteSessions: Boolean
         get() = agentCapabilities.sessionCapabilities?.delete == true
 
+    /** `true` when a rename reaches the agent as well (`session/set_title`). */
+    val canSetSessionTitles: Boolean
+        get() = agentCapabilities.sessionCapabilities?.title == true
+
     val canCloseSessions: Boolean
         get() = agentCapabilities.sessionCapabilities?.close == true
 
@@ -1614,9 +1618,40 @@ class SandboxAgentService(
         closeSession()
     }
 
-    /** Local title override of a session; the agent has no `session/rename` counterpart. */
+    /**
+     * Renames a session. The local title override applies at once and stays whatever the agent
+     * does; an agent that takes titles (`session/set_title`) is told as well. Blank input only
+     * clears the override, since a title cannot be cleared on the agent side.
+     */
     fun renameSession(sessionId: String, title: String?) {
         metadataStore()?.rename(sessionId, title)
+        publishRename(sessionId)
+        val requested = metadataStore()?.renameOverride(sessionId) ?: return
+        val acpClient = client ?: return
+        if (!canSetSessionTitles) return
+        scope.launch {
+            try {
+                val stored = acpClient.setSessionTitle(sessionId, requested)
+                if (stored != requested && metadataStore()?.confirmRename(sessionId, requested, stored) == true) {
+                    publishRename(sessionId)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.info("session/set_title failed for $sessionId", e)
+                publish(
+                    SandboxAgentEvent.NoticeReceived(
+                        "warning",
+                        "The session was renamed in the IDE only",
+                        "The agent did not take the title \"$requested\": ${e.message ?: "session/set_title failed"}",
+                    ),
+                )
+            }
+        }
+    }
+
+    /** Applies the title override of [sessionId], if any, to what is shown. */
+    private fun publishRename(sessionId: String) {
         val override = metadataStore()?.renameOverride(sessionId)
         sessionsRef.set(sessionsRef.get().map { if (it.sessionId == sessionId) it.copy(title = override ?: it.title) else it })
         if (sessionIdRef.get() == sessionId) {

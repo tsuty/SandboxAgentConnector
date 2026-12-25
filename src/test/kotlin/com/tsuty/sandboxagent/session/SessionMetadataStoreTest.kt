@@ -3,6 +3,7 @@ package com.tsuty.sandboxagent.session
 import com.intellij.util.xmlb.XmlSerializer
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -18,6 +19,27 @@ class SessionMetadataStoreTest {
 
         store.rename("sess_1", "   ")
         assertNull(store.renameOverride("sess_1"))
+    }
+
+    @Test
+    fun `the title the agent stored replaces the requested one`() {
+        val store = SessionMetadataStore()
+        store.rename("sess_1", "Fix  the parser")
+
+        assertTrue(store.confirmRename("sess_1", "Fix  the parser", "Fix the parser"))
+        assertEquals("Fix the parser", store.renameOverride("sess_1"))
+    }
+
+    @Test
+    fun `a late answer of the agent does not undo a newer rename or a deletion`() {
+        val store = SessionMetadataStore()
+        store.rename("sess_1", "Second")
+        assertFalse(store.confirmRename("sess_1", "First", "first"))
+        assertEquals("Second", store.renameOverride("sess_1"))
+
+        store.delete("sess_1")
+        assertFalse(store.confirmRename("sess_1", "Second", "second"))
+        assertNull(store.find("sess_1"))
     }
 
     @Test
