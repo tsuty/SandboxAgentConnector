@@ -61,6 +61,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `logout` | By design | Authentication is set up in the sandbox, and the IDE could not log in again. |
 | `auth/status` | No | Not sent, even when `agentCapabilities.auth.status` is declared; a sign-in the agent needs shows when `session/prompt` fails with `-32000`. |
 | `session/new` | Yes | `mcpServers` is always `[]` (by design): an MCP server of the IDE would run in the sandbox with what the IDE hands it, and the IDE's own MCP server would reach the host. `additionalDirectories` is not sent (by design): the IDE does not know the mounts of the sandbox, which are set up on its side. `systemPrompt` is the one of the project settings, in the `append` mode, when the agent declares `sessionCapabilities.systemPrompt` (otherwise a notice says it was not sent); `override` is never sent (by design): it would drop the tool guidance and safety notes of the agent. The value sent is recorded in the snapshot. |
+| `session/options` | By design | Not sent, and neither is `configOptions` on `session/new` / `session/load` / `session/resume`. The session is created as soon as the tab is connected, so its options can be picked before the first prompt anyway, and the values last picked are set on it one by one. Handing them over with `session/new` was no faster (claude-agent-acp 0.119.2, 2026-12-25: about 1.3 s either way, nearly all of it the change of the model), and agents without the capability would still need the present way. |
 | `session/load` | Yes | When `loadSession` is declared. `systemPrompt` is the one recorded in the snapshot, not the current setting; none without a record. A failure is shown under the local record, which stays on screen. |
 | `session/resume` | Yes | When `sessionCapabilities.resume` is declared. `systemPrompt` as for `session/load`. |
 | `session/list` | Yes | When `sessionCapabilities.list` is declared; pages are followed. |
@@ -165,7 +166,7 @@ that only clarified wording are left out.
 | v1.23.0 | Authentication status (`auth.status` capability, `auth/status`, `auth/status_update`) | No |
 | v1.23.0 | `speed` config option category | Yes (as an option without a fixed slot) |
 | v1.24.0 | Session titles (`sessionCapabilities.title`, `session/set_title`) | Yes |
-| v1.26.0 | Session options (`sessionCapabilities.options`, `session/options`, initial `configOptions` on `session/new` / `session/load` / `session/resume`) | No (sessions start with the defaults of the agent) |
+| v1.26.0 | Session options (`sessionCapabilities.options`, `session/options`, initial `configOptions` on `session/new` / `session/load` / `session/resume`) | By design (§3.1, `session/options`) |
 
 ---
 
