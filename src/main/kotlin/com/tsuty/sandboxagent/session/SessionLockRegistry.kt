@@ -68,6 +68,9 @@ class SessionLockRegistry {
         }
     }
 
+    /** `true` while some tab of this project has [sessionId] open. */
+    fun isHeld(sessionId: String): Boolean = locks.containsKey(sessionId)
+
     /**
      * Releases the 2nd tier ([metadataStore]) of every lock this window's tabs still hold, right
      * before the project is closed and its state is saved to `workspace.xml`.

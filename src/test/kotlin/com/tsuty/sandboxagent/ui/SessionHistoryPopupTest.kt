@@ -7,13 +7,17 @@ import com.tsuty.sandboxagent.session.LocalSessionFile
 import com.tsuty.sandboxagent.session.LocalSessionIndex
 import com.tsuty.sandboxagent.session.LocalSessionKind
 import java.awt.Color
+import java.awt.Dimension
 import java.io.File
 import java.time.ZoneOffset
 import java.util.Locale
+import javax.swing.JList
+import javax.swing.JPanel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -249,5 +253,52 @@ class SessionHistoryPopupTest {
         val step = SessionActions.SessionActionsStep(SessionListEntry("sess_1")) {}
 
         assertEquals("sess_1", step.title)
+    }
+
+    @Test
+    fun `the tooltip of a session created outside the plugin says so`() {
+        val own = SessionListEntry("own")
+        val external = SessionListEntry("external")
+        val step = SessionHistoryPopupStep(listOf(own, external), onSelect = {}, now = now, externalSessionIds = setOf("external"))
+
+        assertTrue(step.isExternal(external))
+        assertFalse(step.isExternal(own))
+        assertTrue(step.getTooltipTextFor(external).contains(ExternalSessionMark.TOOLTIP))
+        assertFalse(step.getTooltipTextFor(own).contains(ExternalSessionMark.TOOLTIP))
+        assertEquals("own", ExternalSessionMark.tooltip("own", external = false))
+    }
+
+    @Test
+    fun `the mark stays in sight while the title and then the details give way`() {
+        fun box(width: Int) = JPanel().apply { preferredSize = Dimension(width, 10) }
+        val title = box(200)
+        val mark = box(16)
+        val details = box(60)
+        val row = JPanel(MarkedTitleLayout()).apply { add(title); add(mark); add(details) }
+        fun layout(width: Int): List<Int> {
+            row.setSize(width, 10)
+            row.doLayout()
+            return listOf(title.width, mark.width, details.width)
+        }
+
+        assertEquals(listOf(200, 16, 184), layout(400))
+        assertEquals(listOf(124, 16, 60), layout(200))
+        assertEquals(listOf(50, 16, 34), layout(100))
+        mark.isVisible = false
+        assertEquals(listOf(140, 0, 60), layout(200))
+    }
+
+    @Test
+    fun `a row painted after the selected one does not keep its colors`() {
+        val renderer = MarkedTitleRenderer<String> {
+            MarkedTitleRow(AllIcons.Nodes.Folder, it, isExternal = true, details = emptyList(), sessionId = it)
+        }
+        val list = JList(arrayOf("a", "b"))
+
+        val selected = renderer.getListCellRendererComponent(list, "a", 0, isSelected = true, cellHasFocus = true).background
+        val next = renderer.getListCellRendererComponent(list, "b", 1, isSelected = false, cellHasFocus = false).background
+
+        assertNotEquals(list.background, selected)
+        assertEquals(list.background, next)
     }
 }

@@ -16,6 +16,8 @@ data class LocalSessionSearchResult(
     /** The agent the snapshot names; `null` for one written before it was kept. */
     val agentId: String? = null,
     val agentName: String? = null,
+    /** See [SessionSnapshot.isExternal]. */
+    val isExternal: Boolean = false,
 )
 
 /** What a snapshot document says about itself, read without decoding the transcript. */
@@ -24,6 +26,7 @@ internal data class SnapshotIdentity(
     val title: String,
     val agentId: String?,
     val agentName: String?,
+    val origin: String? = null,
 )
 
 /**
@@ -70,18 +73,25 @@ object LocalSessionSearch {
             val text = read(file.file) ?: continue
             if (!text.contains(needle, ignoreCase = true)) continue
             val identity = identify(text, file.sanitizedId)
-            results += LocalSessionSearchResult(file, identity.sessionId, identity.title, identity.agentId, identity.agentName)
+            results += LocalSessionSearchResult(
+                file = file,
+                sessionId = identity.sessionId,
+                title = identity.title,
+                agentId = identity.agentId,
+                agentName = identity.agentName,
+                isExternal = identity.origin == SessionOrigin.EXTERNAL,
+            )
         }
         return results
     }
 
-    /** `sessionId`, title and agent of a snapshot document; the title falls back to the id. */
+    /** `sessionId`, title, agent and origin of a snapshot document; the title falls back to the id. */
     internal fun identify(text: String, fallbackId: String): SnapshotIdentity {
         val document = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
         fun string(key: String) =
             (document?.get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() }
         val sessionId = (document?.get("sessionId") as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: fallbackId
-        return SnapshotIdentity(sessionId, string("title") ?: sessionId, string("agentId"), string("agentName"))
+        return SnapshotIdentity(sessionId, string("title") ?: sessionId, string("agentId"), string("agentName"), string("origin"))
     }
 
     /** About [radius] characters on each side of the match at [start], whitespace folded to spaces. */

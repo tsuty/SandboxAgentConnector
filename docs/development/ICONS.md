@@ -40,6 +40,7 @@ exist as a file under `icons/transcript/`.
 | `console.svg` | `SandboxAgentIcons.Console`, `plugin.xml` — `Open Sandbox Terminal` | yes |
 | `settings.svg` | `SandboxAgentIcons.Settings`, `plugin.xml` — `Settings` | yes |
 | `newSession.svg` | `SandboxAgentIcons.NewSession` — `New Session` | yes |
+| `externalSession.svg` | `SandboxAgentIcons.ExternalSession` — behind the title of a session created outside this plugin (12x12, smaller than the icons of the rows) | yes |
 | `toolWindowIcon.svg`, `toolWindowIcon@20x20.svg` | `plugin.xml`, the tool window stripe | yes |
 
 `src/main/resources/META-INF/pluginIcon.svg` stays where it is: the marketplace and the plugin list

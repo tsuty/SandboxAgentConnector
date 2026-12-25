@@ -90,6 +90,7 @@ import com.tsuty.sandboxagent.session.PluginDataDirectories
 import com.tsuty.sandboxagent.session.SaveResult
 import com.tsuty.sandboxagent.session.SessionLockRegistry
 import com.tsuty.sandboxagent.session.SessionMetadataStore
+import com.tsuty.sandboxagent.session.SessionOrigin
 import com.tsuty.sandboxagent.session.SessionSnapshot
 import com.tsuty.sandboxagent.session.SessionSnapshotStore
 import com.tsuty.sandboxagent.session.SessionTranscriptRecorder
@@ -562,6 +563,9 @@ class SandboxAgentService(
      */
     private val sessionSystemPromptRef = AtomicReference<String?>(null)
 
+    /** The [SessionSnapshot.origin] of the current session, recorded in its snapshot. */
+    private val sessionOriginRef = AtomicReference<String?>(null)
+
     /**
      * Entries of the transcript as they were last saved or restored, so leaving a session only
      * writes what changed since (see [saveTranscriptLeftBehind]).
@@ -623,6 +627,9 @@ class SandboxAgentService(
      */
     private val foreignSessionsRef = AtomicReference<Set<String>>(emptySet())
 
+    /** Sessions of the last `session/list` this plugin did not create (see [externalAmong]). */
+    private val externalSessionsRef = AtomicReference<Set<String>>(emptySet())
+
     /** Title shown for the current session (agent reported, or the local rename override). */
     private val sessionTitleRef = AtomicReference<String?>(null)
 
@@ -675,6 +682,10 @@ class SandboxAgentService(
     /** Listed sessions whose local files belong to another agent (see [foreignSessionsRef]). */
     val foreignSessionIds: Set<String>
         get() = foreignSessionsRef.get()
+
+    /** Listed sessions created outside this plugin (see [externalSessionsRef]). */
+    val externalSessionIds: Set<String>
+        get() = externalSessionsRef.get()
 
     val sessionTitle: String?
         get() = sessionTitleRef.get()
@@ -1025,9 +1036,16 @@ class SandboxAgentService(
      * Makes [sessionId] the current session: the recorded transcript, the title and the traffic log
      * all follow it.
      */
-    private fun adoptSession(sessionId: String, title: String?, pristine: Boolean = false, systemPrompt: String? = null) {
+    private fun adoptSession(
+        sessionId: String,
+        title: String?,
+        pristine: Boolean = false,
+        systemPrompt: String? = null,
+        origin: String? = null,
+    ) {
         sessionIdRef.set(sessionId)
         sessionSystemPromptRef.set(systemPrompt)
+        sessionOriginRef.set(origin)
         cancelAfterTurnPause()
         recorder.clear()
         savedEntriesRef.set(null)
@@ -1202,6 +1220,7 @@ class SandboxAgentService(
                 .filterNot { it.sessionId == pristine || local.isDeleted(it.sessionId) }
                 .map(::applyLocalTitle)
             foreignSessionsRef.set(foreignAmong(shown.map { it.sessionId }.filter { local.of(it)?.current != null }))
+            externalSessionsRef.set(externalAmong(shown.map { it.sessionId }, local))
             shown
         } catch (e: Exception) {
             log.info("session/list failed", e)
@@ -1220,6 +1239,18 @@ class SandboxAgentService(
         return sessionIds.filterTo(HashSet()) { id ->
             val owner = runCatching { snapshotStore.ownerOf(id, agent.legacyId) }.getOrNull()
             owner != null && owner != agent.id
+        }
+    }
+
+    /** The [sessionIds] this plugin did not create (see [SessionSnapshotStore.isExternal]). */
+    private fun externalAmong(sessionIds: List<String>, local: LocalSessionIndex): Set<String> {
+        val current = sessionIdRef.get()
+        return sessionIds.filterTo(HashSet()) { id ->
+            // The open session knows its origin before (and even without) a snapshot of it.
+            if (id == current) return@filterTo sessionOriginRef.get() == SessionOrigin.EXTERNAL
+            runCatching { snapshotStore.isExternal(id, local.of(id), isOpen = lockRegistry()?.isHeld(id) == true) }
+                .onFailure { log.warn("Failed to read the origin of $id", it) }
+                .getOrDefault(false)
         }
     }
 
@@ -1284,6 +1315,7 @@ class SandboxAgentService(
             )
             return
         }
+        val origin = originOnEntering(sessionId, snapshot)
         publish(SandboxAgentEvent.SessionListLoading(true))
         try {
             // The session that is left behind was never used: it must not pile up on the agent.
@@ -1292,7 +1324,7 @@ class SandboxAgentService(
             val title = titleOf(entry, snapshot)
             if (!canRestoreSessions) {
                 // Visual restore only: the agent keeps no context for this session.
-                adoptSession(sessionId, title, systemPrompt = snapshot?.systemPrompt)
+                adoptSession(sessionId, title, systemPrompt = snapshot?.systemPrompt, origin = origin)
                 snapshot?.let { restoreRecorder(it) }
                 publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot, contextRestored = false))
                 return
@@ -1301,7 +1333,7 @@ class SandboxAgentService(
             // on a mere load / resume, so it cannot tell whether the conversation changed. The
             // entries themselves are compared instead, once the background load has replayed them.
             if (snapshot != null && snapshot.isRestorable) {
-                adoptSession(sessionId, title, systemPrompt = snapshot.systemPrompt)
+                adoptSession(sessionId, title, systemPrompt = snapshot.systemPrompt, origin = origin)
                 restoreRecorder(snapshot)
                 // Draw first, reconnect after: the transcript is already known locally.
                 publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot, contextRestored = true))
@@ -1310,7 +1342,7 @@ class SandboxAgentService(
                 return
             }
             // No local history: the replay is the only source, so there is nothing to back up.
-            adoptSession(sessionId, title)
+            adoptSession(sessionId, title, origin = origin)
             publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot = null, contextRestored = true))
             replayHistory(acpClient, entry, title)
         } catch (e: Exception) {
@@ -1415,6 +1447,16 @@ class SandboxAgentService(
         saveSnapshot(sessionId, title)
     }
 
+    /** The origin of a session about to be entered: what is recorded of it stays as it is. */
+    private fun originOnEntering(sessionId: String, snapshot: SessionSnapshot?): String? = when {
+        snapshot != null -> snapshot.origin
+        // Entered anew before it was ever recorded: this tab still knows where it came from.
+        sessionId == sessionIdRef.get() -> sessionOriginRef.get()
+        else -> runCatching { snapshotStore.originOnEntering(sessionId) }
+            .onFailure { log.warn("Failed to look up the origin of $sessionId", it) }
+            .getOrNull()
+    }
+
     private fun titleOf(entry: SessionListEntry, snapshot: SessionSnapshot?): String? =
         metadataStore()?.renameOverride(entry.sessionId) ?: entry.title ?: snapshot?.title
 
@@ -1430,6 +1472,7 @@ class SandboxAgentService(
                 title = title,
                 agent = agent,
                 systemPrompt = sessionSystemPromptRef.get(),
+                origin = sessionOriginRef.get(),
             )
         }.onFailure { log.warn("Failed to save the snapshot of $sessionId", it) }.getOrNull()
         if (result == SaveResult.SAVED && sessionIdRef.get() == sessionId) savedEntriesRef.set(entries)
@@ -1466,9 +1509,10 @@ class SandboxAgentService(
         val title = sessionTitleRef.get()
         val agent = snapshotAgent()
         val systemPrompt = sessionSystemPromptRef.get()
+        val origin = sessionOriginRef.get()
         savedEntriesRef.set(entries)
         val write = {
-            runCatching { snapshotStore.save(sessionId, entries, title, agent, systemPrompt) }
+            runCatching { snapshotStore.save(sessionId, entries, title, agent, systemPrompt, origin) }
                 .onFailure { log.warn("Failed to save the snapshot of $sessionId", it) }
             Unit
         }
@@ -2016,8 +2060,10 @@ class SandboxAgentService(
         commandsRef.set(emptyList())
         sessionsRef.set(emptyList())
         foreignSessionsRef.set(emptySet())
+        externalSessionsRef.set(emptySet())
         sessionTitleRef.set(null)
         sessionSystemPromptRef.set(null)
+        sessionOriginRef.set(null)
         suppressedReplays.clear()
         recorder.clear()
         savedEntriesRef.set(null)

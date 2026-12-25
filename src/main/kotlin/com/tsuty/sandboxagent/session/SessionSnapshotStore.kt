@@ -120,6 +120,12 @@ data class CompactionEntry(
     }
 }
 
+/** Values of [SessionSnapshot.origin]. */
+object SessionOrigin {
+    /** The session was not created by this plugin: another client of the agent, or its own CLI. */
+    const val EXTERNAL: String = "external"
+}
+
 /**
  * Locally stored display state of one session.
  *
@@ -128,7 +134,7 @@ data class CompactionEntry(
  * [savedAt] is the time *this plugin* wrote the file instead, which is what the list of recent
  * sessions sorts and dates by.
  *
- * [agentId], [agentName], [savedAt] and [systemPrompt] were added without a schema version bump:
+ * [agentId], [agentName], [savedAt], [systemPrompt] and [origin] were added without a schema version bump:
  * they are optional, so a version that does not know them still reads the file (it ignores
  * unknown keys), and a file written before them reads with `null` (see [ownerAgentId]).
  */
@@ -149,7 +155,16 @@ data class SessionSnapshot(
      * is reconnected, as ACP asks; `null` when none was sent.
      */
     val systemPrompt: String? = null,
+    /**
+     * [SessionOrigin.EXTERNAL] for a session this plugin did not create; `null` for its own ones
+     * and in a file written before it was kept. A plain string, so that a value a later version
+     * adds never makes the file unreadable.
+     */
+    val origin: String? = null,
 ) {
+    /** `true` when the snapshot says that this plugin did not create the session. */
+    val isExternal: Boolean get() = origin == SessionOrigin.EXTERNAL
+
     /**
      * The agent the session belongs to. A file written before [agentId] was kept belongs to
      * [legacyAgentId]: the one agent the plugin could run back then.
@@ -247,6 +262,7 @@ class SessionSnapshotStore(
         title: String? = null,
         agent: SnapshotAgent? = null,
         systemPrompt: String? = null,
+        origin: String? = null,
     ): SaveResult {
         if (agent != null && conflictingOwner(sessionId, agent) != null) return SaveResult.CONFLICT
         val snapshot = SessionSnapshot(
@@ -257,6 +273,7 @@ class SessionSnapshotStore(
             agentName = agent?.name,
             savedAt = clock(),
             systemPrompt = systemPrompt,
+            origin = origin,
         )
         return try {
             write(snapshot)
@@ -399,7 +416,7 @@ class SessionSnapshotStore(
         if (sameTranscript(local.entries, replayed)) return null
         backup(sessionId) ?: return null
         // The replay is the same session of the same agent: the owner of the local record stays,
-        // and so does the system prompt it was created with.
+        // and so do the system prompt it was created with and its origin.
         val snapshot = SessionSnapshot(
             sessionId = sessionId,
             title = title ?: local.title,
@@ -408,6 +425,7 @@ class SessionSnapshotStore(
             agentName = local.agentName,
             savedAt = clock(),
             systemPrompt = local.systemPrompt,
+            origin = local.origin,
         )
         return try {
             write(snapshot)
@@ -514,23 +532,62 @@ class SessionSnapshotStore(
         return target
     }
 
-    /** `agentId` of the current snapshot of a path, by the modification time it was read at. */
-    private val ownerCache = ConcurrentHashMap<String, Pair<Long, String?>>()
+    /** What the session list asks about a current snapshot, as of the modification time [stamp]. */
+    private data class SnapshotHead(val stamp: Long, val agentId: String?, val isExternal: Boolean)
+
+    /** The [SnapshotHead] of the current snapshot of a path. */
+    private val headCache = ConcurrentHashMap<String, SnapshotHead>()
 
     /**
-     * The agent owning the current snapshot of [sessionId] (see [SessionSnapshot.ownerAgentId]);
-     * `null` without a readable one. The session list asks this for every row after every turn,
-     * so the answer is kept for as long as the file is not written again.
+     * The head of the current snapshot of [sessionId]; `null` without a readable one. The session
+     * list asks this for every row after every turn, so the answer is kept for as long as the file
+     * is not written again.
      */
-    @Synchronized
-    fun ownerOf(sessionId: String, legacyAgentId: String): String? {
+    private fun headOf(sessionId: String): SnapshotHead? {
         val file = fileOf(sessionId)
         if (!file.isFile) return null
         val stamp = file.lastModified()
-        ownerCache[file.path]?.takeIf { it.first == stamp }?.let { return it.second ?: legacyAgentId }
+        headCache[file.path]?.takeIf { it.stamp == stamp }?.let { return it }
         val snapshot = read(file) ?: return null
-        ownerCache[file.path] = stamp to snapshot.agentId
-        return snapshot.ownerAgentId(legacyAgentId)
+        return SnapshotHead(stamp, snapshot.agentId, snapshot.isExternal).also { headCache[file.path] = it }
+    }
+
+    /**
+     * The agent owning the current snapshot of [sessionId] (see [SessionSnapshot.ownerAgentId]);
+     * `null` without a readable one.
+     */
+    @Synchronized
+    fun ownerOf(sessionId: String, legacyAgentId: String): String? =
+        headOf(sessionId)?.let { it.agentId ?: legacyAgentId }
+
+    /**
+     * `true` when a session the agent lists was not created by this plugin. [files] are its local
+     * files, of whichever agent: a session another agent's tab created is the plugin's own too.
+     *
+     * The current snapshot decides, and an unreadable one says nothing, like one written before
+     * the origin was kept. Without one, a session [isOpen] in a tab of this IDE is its own: a
+     * session is only recorded once its first turn ended. Neither is a session of which backups or
+     * deleted files are left. Only a session without any trace here is somebody else's.
+     */
+    @Synchronized
+    fun isExternal(sessionId: String, files: LocalSessionFiles?, isOpen: Boolean): Boolean = when {
+        files?.current != null -> headOf(sessionId)?.isExternal == true
+        isOpen -> false
+        else -> files == null
+    }
+
+    /**
+     * The [SessionSnapshot.origin] to record for a session that is entered without a readable
+     * current snapshot: the one of its newest other file, or [SessionOrigin.EXTERNAL] without any
+     * local file. An unreadable file leaves the origin unknown, which is not marked.
+     */
+    @Synchronized
+    fun originOnEntering(sessionId: String): String? {
+        val files = LocalSessionIndex.scan(directory).of(sessionId) ?: return SessionOrigin.EXTERNAL
+        if (files.current != null) return read(files.current.file)?.origin
+        return (files.backups + files.deleted + files.deletedBackups)
+            .maxByOrNull { it.timestamp ?: 0 }
+            ?.let { read(it.file)?.origin }
     }
 
     /** Lists the directory once; see [LocalSessionIndex]. */

@@ -25,6 +25,7 @@ class SandboxAgentIconsTest {
         assertNotNull(SandboxAgentIcons.Notification)
         assertNotNull(SandboxAgentIcons.TokenUsage)
         assertNotNull(SandboxAgentIcons.NewSession)
+        assertNotNull(SandboxAgentIcons.ExternalSession)
         assertNotNull(SandboxAgentIcons.Console)
         assertNotNull(SandboxAgentIcons.Settings)
     }

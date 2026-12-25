@@ -83,6 +83,10 @@ object SandboxAgentIcons {
     @JvmField
     val TokenUsage: Icon = IconLoader.getIcon("/icons/tokenUsage.svg", SandboxAgentIcons::class.java)
 
+    /** Behind the title of a session that was created outside this plugin (see [ExternalSessionMark]). */
+    @JvmField
+    val ExternalSession: Icon = IconLoader.getIcon("/icons/externalSession.svg", SandboxAgentIcons::class.java)
+
     /** `Open Sandbox Terminal` of the tool window options menu. */
     @JvmField
     val Console: Icon = IconLoader.getIcon("/icons/console.svg", SandboxAgentIcons::class.java)

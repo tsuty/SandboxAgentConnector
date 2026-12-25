@@ -50,4 +50,16 @@ class RecentSessionsTest {
 
         assertEquals(emptyList(), recent)
     }
+
+    @Test
+    fun `a session created outside the plugin is told apart`() {
+        val recent = RecentSessions.load(
+            LocalSessionIndex.fromFiles(listOf(file("a"), file("b"))),
+            read = { snapshot(it.sanitizedId, savedAt = 1).copy(origin = SessionOrigin.EXTERNAL.takeIf { _ -> it.sanitizedId == "a" }) },
+            legacyAgentId = "claude-acp",
+            lastModified = { 1 },
+        )
+
+        assertEquals(mapOf("a" to true, "b" to false), recent.associate { it.sessionId to it.isExternal })
+    }
 }

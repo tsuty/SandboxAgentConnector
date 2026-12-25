@@ -10,7 +10,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopup
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
-import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.JBColor
 import com.intellij.ui.OnePixelSplitter
@@ -37,7 +36,6 @@ import java.awt.event.MouseEvent
 import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.DefaultListModel
 import javax.swing.JComponent
-import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListSelectionModel
 import javax.swing.event.DocumentEvent
@@ -61,9 +59,13 @@ internal class LocalSessionSearchPopup private constructor(
     private val searchField = SearchTextField(false)
     private val includeDeleted = JBCheckBox("Include deleted sessions")
     private val model = DefaultListModel<LocalSessionSearchResult>()
-    private val list = JBList(model).apply {
+    private val list = object : JBList<LocalSessionSearchResult>(model) {
+        // The rows elide their title instead, so the mark behind it stays in sight.
+        override fun getScrollableTracksViewportWidth(): Boolean = true
+    }.apply {
         selectionMode = ListSelectionModel.SINGLE_SELECTION
-        cellRenderer = ResultRenderer(SandboxAgentSettingsState.getInstance(project))
+        val settings = SandboxAgentSettingsState.getInstance(project)
+        cellRenderer = MarkedTitleRenderer<LocalSessionSearchResult> { describe(it, settings) }
         emptyText.text = TYPE_TO_SEARCH
     }
     private val preview = JBTextArea().apply {
@@ -209,30 +211,27 @@ internal class LocalSessionSearchPopup private constructor(
      * deleted file — its kind and date; the match is in the preview. The sessions of every agent
      * are searched together, and which agent a result belongs to decides how it opens.
      */
-    private class ResultRenderer(private val settings: SandboxAgentSettingsState) : ColoredListCellRenderer<LocalSessionSearchResult>() {
-        override fun customizeCellRenderer(
-            list: JList<out LocalSessionSearchResult>,
-            value: LocalSessionSearchResult,
-            index: Int,
-            selected: Boolean,
-            hasFocus: Boolean,
-        ) {
-            val owner = value.agentId ?: settings.legacyAgentIdOrDefault()
-            val enabled = settings.agentById(owner)
+    private fun describe(value: LocalSessionSearchResult, settings: SandboxAgentSettingsState): MarkedTitleRow {
+        val owner = value.agentId ?: settings.legacyAgentIdOrDefault()
+        val enabled = settings.agentById(owner)
+        return MarkedTitleRow(
             icon = SandboxAgentIcons.agentIcon(
                 enabled?.iconSvgOrNull(),
                 if (enabled == null) AgentMark.DISCONNECTED else AgentMark.NONE,
                 settings.agentColorOrNull(owner),
-            )
-            append(value.title, SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES)
-            val agentName = enabled?.nameOrDefault() ?: value.agentName ?: owner
-            append("  $agentName", SimpleTextAttributes.GRAYED_ATTRIBUTES)
-            if (enabled == null) append(" (not enabled)", SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
-            if (value.file.kind != LocalSessionKind.CURRENT) {
-                append("  " + LocalSessionPresentation.readOnlyStatus(value.file), SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
-            }
-            toolTipText = value.sessionId
-        }
+            ),
+            title = value.title,
+            isBold = true,
+            isExternal = value.isExternal,
+            details = buildList {
+                add((enabled?.nameOrDefault() ?: value.agentName ?: owner) to SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                if (enabled == null) add(" (not enabled)" to SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
+                if (value.file.kind != LocalSessionKind.CURRENT) {
+                    add("  " + LocalSessionPresentation.readOnlyStatus(value.file) to SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
+                }
+            },
+            sessionId = value.sessionId,
+        )
     }
 
     companion object {

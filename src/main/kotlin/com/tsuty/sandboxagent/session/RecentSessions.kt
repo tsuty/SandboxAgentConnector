@@ -14,6 +14,8 @@ data class RecentSession(
     val agentName: String?,
     /** [SessionSnapshot.savedAt], or the modification time of a file written before it was kept. */
     val savedAt: Long,
+    /** See [SessionSnapshot.isExternal]. */
+    val isExternal: Boolean = false,
 )
 
 /**
@@ -56,6 +58,7 @@ object RecentSessions {
                     agentId = snapshot.ownerAgentId(legacyAgentId),
                     agentName = snapshot.agentName,
                     savedAt = snapshot.savedAt ?: modified,
+                    isExternal = snapshot.isExternal,
                 )
             }
             .sortedByDescending { it.savedAt }

@@ -3,7 +3,6 @@ package com.tsuty.sandboxagent.ui
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
-import com.intellij.ui.ColoredListCellRenderer
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
@@ -22,7 +21,6 @@ import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.DefaultListModel
-import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.ListSelectionModel
 
@@ -42,9 +40,12 @@ class RecentSessionsPanel(
 
     private val model = DefaultListModel<RecentSession>()
 
-    private val list = JBList(model).apply {
+    private val list = object : JBList<RecentSession>(model) {
+        // The rows elide their title instead, so the mark behind it stays in sight.
+        override fun getScrollableTracksViewportWidth(): Boolean = true
+    }.apply {
         selectionMode = ListSelectionModel.SINGLE_SELECTION
-        cellRenderer = Renderer()
+        cellRenderer = MarkedTitleRenderer(::describe)
         emptyText.text = "No sessions are stored locally yet"
         emptyText.appendSecondaryText("Start one with + above", SimpleTextAttributes.GRAYED_ATTRIBUTES, null)
         cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
@@ -109,27 +110,24 @@ class RecentSessionsPanel(
     }
 
     /** The agent, the title, its name — marked when it is not enabled — and how long ago it was saved. */
-    private inner class Renderer : ColoredListCellRenderer<RecentSession>() {
-        override fun customizeCellRenderer(
-            list: JList<out RecentSession>,
-            value: RecentSession,
-            index: Int,
-            selected: Boolean,
-            hasFocus: Boolean,
-        ) {
-            val settings = SandboxAgentSettingsState.getInstance(project)
-            val enabled = settings.agentById(value.agentId)
-            ipad = JBUI.insets(4, 12)
+    private fun describe(value: RecentSession): MarkedTitleRow {
+        val settings = SandboxAgentSettingsState.getInstance(project)
+        val enabled = settings.agentById(value.agentId)
+        return MarkedTitleRow(
             icon = SandboxAgentIcons.agentIcon(
                 enabled?.iconSvgOrNull(),
                 if (enabled == null) AgentMark.DISCONNECTED else AgentMark.NONE,
                 settings.agentColorOrNull(value.agentId),
-            )
-            append(value.title, SimpleTextAttributes.REGULAR_ATTRIBUTES)
-            append("  " + (enabled?.nameOrDefault() ?: value.agentName ?: value.agentId), SimpleTextAttributes.GRAYED_ATTRIBUTES)
-            if (enabled == null) append(" (not enabled · read only)", SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
-            RelativeTime.format(value.savedAt)?.let { append("  · $it", SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES) }
-            toolTipText = value.sessionId
-        }
+            ),
+            title = value.title,
+            isExternal = value.isExternal,
+            details = buildList {
+                add((enabled?.nameOrDefault() ?: value.agentName ?: value.agentId) to SimpleTextAttributes.GRAYED_ATTRIBUTES)
+                if (enabled == null) add(" (not enabled · read only)" to SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES)
+                RelativeTime.format(value.savedAt)?.let { add("  · $it" to SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES) }
+            },
+            sessionId = value.sessionId,
+            insets = JBUI.insets(4, 12),
+        )
     }
 }

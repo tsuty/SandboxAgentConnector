@@ -595,4 +595,72 @@ class SessionSnapshotStoreTest {
 
         assertEquals(entries, assertNotNull(store.load("sess_1")).entries)
     }
+
+    @Test
+    fun `the origin is kept by a save, a replay, its backup and a deletion`() {
+        val (store, directory) = tickingStore()
+        store.save("sess_1", listOf(UserMessageEntry("a"), AgentMessageEntry("b", "m1")), origin = SessionOrigin.EXTERNAL)
+
+        val replaced = store.replaceIfChanged("sess_1", listOf(AgentMessageEntry("b", "m2")))
+        assertTrue(assertNotNull(replaced).isExternal)
+        assertTrue(assertNotNull(store.load("sess_1")).isExternal)
+
+        store.moveToDeleted("sess_1")
+        val files = assertNotNull(LocalSessionIndex.scan(directory).of("sess_1")).deleted
+        assertEquals(2, files.size)
+        assertTrue(files.all { store.loadFile(it.file)?.isExternal == true })
+    }
+
+    @Test
+    fun `an unknown origin neither marks nor drops a snapshot`() {
+        val (store, directory) = tempStore()
+        directory.mkdirs()
+        File(directory, "sess_1.json").writeText(
+            """{"schemaVersion":1,"sessionId":"sess_1","entries":[],"origin":"something-new"}""",
+        )
+        assertFalse(assertNotNull(store.load("sess_1")).isExternal)
+
+        store.save("sess_2", listOf(UserMessageEntry("hi")))
+        assertFalse(assertNotNull(store.readText(File(directory, "sess_2.json"))).contains("origin"))
+    }
+
+    @Test
+    fun `a listed session is external by its record or for want of any trace`() {
+        val (store, directory) = tempStore()
+        store.save("own", listOf(UserMessageEntry("hi")))
+        store.save("entered", listOf(UserMessageEntry("hi")), origin = SessionOrigin.EXTERNAL)
+        File(directory, "corrupt.json").writeText("{")
+        File(directory, "orphan.json.10.backup").writeText("{}")
+        File(directory, "deleted.json.10.deleted").writeText("{}")
+        val index = store.index()
+        fun external(id: String, isOpen: Boolean = false) = store.isExternal(id, index.of(id), isOpen)
+
+        assertFalse(external("own"))
+        assertTrue(external("entered"))
+        assertTrue(external("entered", isOpen = true))
+        assertFalse(external("corrupt"))
+        assertFalse(external("orphan"))
+        assertFalse(external("deleted"))
+        assertTrue(external("unknown"))
+        assertFalse(external("unknown", isOpen = true), "the first turn of another tab's session is not recorded yet")
+    }
+
+    @Test
+    fun `the origin on entering follows the newest local file`() {
+        val (store, directory) = tempStore()
+        directory.mkdirs()
+        fun write(name: String, origin: String?) = File(directory, name).writeText(
+            """{"schemaVersion":1,"sessionId":"s","entries":[]${origin?.let { ",\"origin\":\"$it\"" }.orEmpty()}}""",
+        )
+        write("a.json.10.backup", null)
+        write("a.json.20.backup", SessionOrigin.EXTERNAL)
+        write("b.json.10.backup", SessionOrigin.EXTERNAL)
+        write("b.json.20.deleted", null)
+        File(directory, "corrupt.json").writeText("{")
+
+        assertEquals(SessionOrigin.EXTERNAL, store.originOnEntering("a"))
+        assertNull(store.originOnEntering("b"))
+        assertNull(store.originOnEntering("corrupt"))
+        assertEquals(SessionOrigin.EXTERNAL, store.originOnEntering("unknown"))
+    }
 }

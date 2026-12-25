@@ -144,4 +144,16 @@ class LocalSessionSearchTest {
         val old = LocalSessionSearch.identify("""{"sessionId":"s2"}""", "fallback")
         assertEquals(SnapshotIdentity("s2", "s2", null, null), old)
     }
+
+    @Test
+    fun `a result tells whether the session was created outside the plugin`() {
+        val directory = directoryWith(
+            "sess_1.json" to """{"schemaVersion":1,"sessionId":"sess_1","title":"needle","entries":[],"origin":"external"}""",
+            "sess_2.json" to snapshot("sess_2", "Own", "needle"),
+        )
+
+        val results = LocalSessionSearch.search(LocalSessionIndex.scan(directory).searchable(includeDeleted = false), "needle")
+
+        assertEquals(mapOf("sess_1" to true, "sess_2" to false), results.associate { it.sessionId to it.isExternal })
+    }
 }

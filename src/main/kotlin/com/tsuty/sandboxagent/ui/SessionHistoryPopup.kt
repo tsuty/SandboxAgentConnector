@@ -86,6 +86,7 @@ class SessionHistoryPopupStep(
     private val now: Long = System.currentTimeMillis(),
     private val index: LocalSessionIndex = LocalSessionIndex.EMPTY,
     private val currentSessionId: String? = null,
+    private val externalSessionIds: Set<String> = emptySet(),
     private val rowActions: (SessionListEntry) -> PopupStep<*>? = { null },
 ) : BaseListPopupStep<SessionListEntry>("Sessions", entries), ListPopupStepEx<SessionListEntry> {
 
@@ -98,7 +99,10 @@ class SessionHistoryPopupStep(
         if (isCurrent(value)) AllIcons.Vcs.History else LocalSessionPresentation.storageIcon(index.storageState(value.sessionId))
 
     /** The full title (the row elides it), then the session id in small, muted text. */
-    override fun getTooltipTextFor(value: SessionListEntry): String = tooltipHtml(value)
+    override fun getTooltipTextFor(value: SessionListEntry): String = tooltipHtml(value, isExternal(value))
+
+    /** `true` for a session created outside this plugin, which is marked behind its title. */
+    fun isExternal(value: SessionListEntry): Boolean = value.sessionId in externalSessionIds
 
     override fun setEmptyText(emptyText: StatusText) {
         emptyText.text = "No sessions reported by the agent"
@@ -122,11 +126,16 @@ class SessionHistoryPopupStep(
     private fun isCurrent(value: SessionListEntry): Boolean = value.sessionId == currentSessionId
 
     companion object {
-        fun tooltipHtml(value: SessionListEntry, muted: Color = UIUtil.getContextHelpForeground()): String =
+        fun tooltipHtml(
+            value: SessionListEntry,
+            external: Boolean = false,
+            muted: Color = UIUtil.getContextHelpForeground(),
+        ): String =
             HtmlBuilder()
                 .append(value.presentableTitle())
                 .br()
                 .append(HtmlChunk.text(value.sessionId).wrapWith("small").wrapWith(HtmlChunk.font(ColorUtil.toHtmlColor(muted))))
+                .apply { if (external) br().append(ExternalSessionMark.TOOLTIP) }
                 .wrapWith("html")
                 .toString()
     }
@@ -266,6 +275,7 @@ object SessionHistoryPopup {
             onSelect = { service.selectSession(it) },
             index = index,
             currentSessionId = service.sessionId,
+            externalSessionIds = service.externalSessionIds,
             rowActions = { entry ->
                 val permanentlyDeletable = index.permanentlyDeletableBackups(entry.sessionId)
                 SessionRowActionsStep(
@@ -301,8 +311,8 @@ object SessionHistoryPopup {
     }
 
     /**
-     * A row of the session list: the icon and the title, elided when the row is too narrow, then
-     * the relative time at the right end.
+     * A row of the session list: the icon and the title, elided when the row is too narrow, the
+     * mark of a session created outside this plugin, then the relative time at the right end.
      *
      * It is built on plain Swing rather than on the platform `PopupListElementRenderer`: the
      * standard row puts the secondary text in the `CENTER` of its layout, drawn from the left right
@@ -316,9 +326,15 @@ object SessionHistoryPopup {
             horizontalAlignment = SwingConstants.RIGHT
             border = JBUI.Borders.emptyLeft(12)
         }
+        private val mark = ExternalSessionMark.label()
+        private val markedTitle = JPanel(MarkedTitleLayout()).apply {
+            isOpaque = false
+            add(title)
+            add(mark)
+        }
         private val row = JPanel(BorderLayout()).apply {
             border = JBUI.Borders.empty(3, 8)
-            add(title, BorderLayout.CENTER)
+            add(markedTitle, BorderLayout.CENTER)
             add(time, BorderLayout.EAST)
         }
 
@@ -335,6 +351,7 @@ object SessionHistoryPopup {
             title.text = entry?.let(step::getTextFor) ?: value?.toString().orEmpty()
             title.icon = entry?.let(step::getIconFor)
             title.foreground = foreground
+            mark.isVisible = entry != null && step.isExternal(entry)
             val secondary = entry?.let(step::getSecondaryTextFor)
             time.text = secondary.orEmpty()
             time.isVisible = secondary != null
