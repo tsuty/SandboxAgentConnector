@@ -256,6 +256,10 @@ class SessionSnapshotStore(
      * Session ids are chosen by the agents, so two agents may in theory hand out the same one, and
      * every agent shares this directory. A file of that id owned by another agent is therefore
      * never overwritten: [SaveResult.CONFLICT] is returned instead (see [conflictingOwner]).
+     *
+     * Neither is a file that cannot be read, because it is damaged or a later version of the plugin
+     * wrote it: [entries] know nothing of what it holds, so it is backed up first, and nothing is
+     * written when that fails.
      */
     @Synchronized
     fun save(
@@ -268,6 +272,11 @@ class SessionSnapshotStore(
         handoffFrom: HandoffSource? = null,
     ): SaveResult {
         if (agent != null && conflictingOwner(sessionId, agent) != null) return SaveResult.CONFLICT
+        val existing = fileOf(sessionId)
+        if (existing.exists() && read(existing) == null) {
+            val kept = backup(sessionId) ?: return SaveResult.FAILED
+            log.warn("The session snapshot ${existing.name} cannot be read; it was kept as ${kept.name}")
+        }
         val snapshot = SessionSnapshot(
             sessionId = sessionId,
             title = title,
@@ -374,7 +383,8 @@ class SessionSnapshotStore(
 
     /**
      * Copies the current snapshot of [sessionId] to `{id}.json.{epochMillis}.backup` before a
-     * replayed history replaces it (see [replaceIfChanged]); `null` when there is nothing to
+     * replayed history replaces it (see [replaceIfChanged]), or a save one that cannot be read
+     * (see [save]); `null` when there is nothing to
      * protect or the copy failed.
      */
     private fun backup(sessionId: String): File? {

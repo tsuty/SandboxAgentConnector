@@ -57,6 +57,37 @@ class SessionSnapshotStoreTest {
     }
 
     @Test
+    fun `a snapshot that cannot be read is backed up before it is replaced`() {
+        val unreadable = listOf(
+            "{ damaged",
+            """{"schemaVersion":99,"sessionId":"sess_1","entries":[]}""",
+            """{"schemaVersion":1,"sessionId":"sess_1","entries":[{"entry":"from_the_future"}]}""",
+        )
+        for (content in unreadable) {
+            val (store, directory) = tempStore(now = 7L)
+            File(directory, "sess_1.json").writeText(content)
+
+            // The second save finds a snapshot it can read, which is no reason for a backup.
+            repeat(2) { assertEquals(SaveResult.SAVED, store.save("sess_1", listOf(UserMessageEntry("new")), agent = SnapshotAgent("a", "A", "a"))) }
+
+            assertEquals(content, File(directory, "sess_1.json.7.backup").readText())
+            assertEquals(1, store.index().of("sess_1")?.backups?.size)
+            assertEquals(UserMessageEntry("new"), store.load("sess_1")?.entries?.single())
+        }
+    }
+
+    @Test
+    fun `a snapshot that can be neither read nor backed up is not replaced`() {
+        val (store, directory) = tempStore()
+        // A directory in its place that is not empty: neither a copy nor a replacement is possible.
+        val blocked = File(directory, "sess_1.json").apply { mkdirs() }
+        File(blocked, "kept").writeText("kept")
+
+        assertEquals(SaveResult.FAILED, store.save("sess_1", listOf(UserMessageEntry("new"))))
+        assertEquals("kept", File(blocked, "kept").readText())
+    }
+
+    @Test
     fun `the system prompt a session was created with is kept, also by a replaced snapshot`() {
         val (store, _) = tickingStore()
         store.save("sess_1", listOf(UserMessageEntry("a"), AgentMessageEntry("b", "m1")), systemPrompt = "Be brief.")
