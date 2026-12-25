@@ -417,6 +417,13 @@ class AcpClient(
             SessionSetTitleResult(),
         ).title?.takeIf { it.isNotBlank() } ?: title
 
+    /** The [AuthState] the agent reports, or `null` when the answer names none. */
+    suspend fun authStatus(timeoutMillis: Long): String? {
+        val response = request(AcpMethods.AUTH_STATUS, JsonObject(emptyMap()), timeoutMillis = timeoutMillis)
+        response.error?.let { throw AcpSandboxException(it) }
+        return AuthState.of(response.result)
+    }
+
     /**
      * Runs a prompt turn. The turn is finished exactly when this response arrives, so no
      * timeout is applied: a turn may legitimately run for a long time, and a dying sandbox

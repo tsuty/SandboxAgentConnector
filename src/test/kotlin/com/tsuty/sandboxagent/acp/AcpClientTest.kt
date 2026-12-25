@@ -2,6 +2,7 @@ package com.tsuty.sandboxagent.acp
 
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -422,6 +423,24 @@ class AcpClientTest {
         client.handleStdoutChunk("""{"jsonrpc":"2.0","id":${request.id.content},"result":{}}""" + "\n")
 
         assertTrue(withTimeout(2_000) { deferred.await() }.isSuccess)
+    }
+
+    @Test
+    fun `auth status reads the state and nothing else`() = runBlocking {
+        suspend fun stateOf(result: String): String? = coroutineScope {
+            val sent = mutableListOf<String>()
+            val client = AcpClient(writeLine = { sent += it })
+            val deferred = async { client.authStatus(timeoutMillis = 2_000) }
+            val request = awaitRequest(sent)
+            assertEquals(AcpMethods.AUTH_STATUS, request.method)
+            client.handleStdoutChunk("""{"jsonrpc":"2.0","id":${request.id.content},"result":$result}""" + "\n")
+            withTimeout(2_000) { deferred.await() }
+        }
+
+        assertEquals(AuthState.UNAUTHENTICATED, stateOf("""{"state":"unauthenticated"}"""))
+        assertEquals(AuthState.AUTHENTICATED, stateOf("""{"state":"authenticated","accounts":[{"label":"Pro","email":"a@example.com"}]}"""))
+        assertEquals(null, stateOf("""{"state":{"odd":true}}"""))
+        assertEquals(null, stateOf("null"))
     }
 
     /** The outcome of `session/set_title` for an agent answering with [answer] (`result` or `error`). */

@@ -16,6 +16,7 @@ import com.tsuty.sandboxagent.acp.AcpTrafficLogger
 import com.tsuty.sandboxagent.acp.AgentCapabilities
 import com.tsuty.sandboxagent.acp.AgentMessageChunkUpdate
 import com.tsuty.sandboxagent.acp.AgentOutputTail
+import com.tsuty.sandboxagent.acp.AuthState
 import com.tsuty.sandboxagent.acp.AvailableCommand
 import com.tsuty.sandboxagent.acp.AvailableCommandsUpdate
 import com.tsuty.sandboxagent.acp.ClientCapabilities
@@ -537,6 +538,8 @@ class SandboxAgentService(
      */
     private val selectorsRef = AtomicReference<SessionSelectors?>(null)
 
+    private val authStatus = AuthStatusWatch()
+
     private val promptJobRef = AtomicReference<Job?>(null)
 
     /**
@@ -804,6 +807,7 @@ class SandboxAgentService(
         val manager = SandboxProcessManager(config, variables(agentCommand ?: config.agentCommand))
         val logger = AcpTrafficLogger(PluginDataDirectories.logs(project))
         val acpClient = AcpClient(writeLine = { manager.writeLine(it) }, trafficLogger = logger)
+        authStatus.reset()
         acpClient.onNotification = ::handleNotification
         acpClient.onServerRequest = ::handleServerRequest
         processManager = manager
@@ -876,6 +880,8 @@ class SandboxAgentService(
             // Eager `session/new`: the model / mode choices of a session are only known once it
             // exists, so the first prompt would otherwise be the only one without the selectors.
             createSessionReporting(acpClient)
+            authStatus.settle()
+            checkAuthStatus(acpClient)
         } catch (e: Exception) {
             log.warn("Failed to start the sandbox agent session", e)
             val message = startupFailureMessage(e, manager, agentOutput, agentExitCode.get())
@@ -1219,6 +1225,7 @@ class SandboxAgentService(
             publish(SandboxAgentEvent.SessionCleared)
             // The session survived the clearing, so its selectors are handed to the UI again.
             selectorsRef.get()?.let { publish(it.toEvent()) }
+            client?.let { checkAuthStatus(it) }
             return
         }
         val left = sessionIdRef.getAndSet(null)?.also { releaseLock(it) }
@@ -1229,6 +1236,42 @@ class SandboxAgentService(
         if (state != SessionState.READY) return
         left?.let { closeAgentSession(acpClient, it) }
         createSessionReporting(acpClient)
+        checkAuthStatus(acpClient)
+    }
+
+    /**
+     * Asks an agent that can tell (`auth.status`) whether it is signed in, in the background: a
+     * signed out agent may well create a session, and only the first prompt would fail. It is a
+     * warning and no more, since the agent may be wrong about credentials it gets from elsewhere.
+     */
+    private fun checkAuthStatus(acpClient: AcpClient) {
+        if (agentCapabilities.auth?.status != true) return
+        scope.launch {
+            val reported = try {
+                acpClient.authStatus(AUTH_STATUS_TIMEOUT_MILLIS)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.info("auth/status failed (${e.javaClass.simpleName})")
+                return@launch
+            }
+            // The tab moved on to another connection in the meantime.
+            if (client !== acpClient) return@launch
+            authStatus.report(reported)
+            warnIfSignedOut()
+        }
+    }
+
+    /** Left to the end of a running turn, which usually fails with an error that says the same. */
+    private fun warnIfSignedOut() {
+        if (turnRunningRef.get() || !authStatus.takeWarning()) return
+        publish(
+            SandboxAgentEvent.NoticeReceived(
+                severity = NoticeSeverity.WARNING,
+                title = "${agentName()} is not signed in, so prompts are likely to fail.",
+                description = "Log in inside the sandbox (Open Sandbox Terminal in the options menu of the tool window).",
+            ),
+        )
     }
 
     /** Refreshes `session/list` in the background; returns immediately. */
@@ -1395,6 +1438,7 @@ class SandboxAgentService(
             )
         } finally {
             publish(SandboxAgentEvent.SessionListLoading(false))
+            checkAuthStatus(acpClient)
         }
     }
 
@@ -1795,6 +1839,7 @@ class SandboxAgentService(
             cancelPendingRequests()
             // Unlocks the editors again and pulls in whatever the agent wrote during the turn.
             workspaceGuard()?.turnFinished(this)
+            warnIfSignedOut()
             // The turn boundary is the only point where the transcript is complete and stable.
             saveSnapshotAfterTurn(sessionId)
         }
@@ -1813,6 +1858,8 @@ class SandboxAgentService(
      */
     private fun authRequiredMessage(error: Throwable): String? {
         if (!error.isAuthRequired) return null
+        // Every caller shows this message.
+        authStatus.errorShown()
         return buildString {
             append("The agent has to sign in: log in to ")
             append(agentName())
@@ -2232,6 +2279,10 @@ class SandboxAgentService(
         when (notification.method) {
             AcpMethods.SESSION_UPDATE -> handleSessionUpdate(notification.params as? JsonObject)
             AcpMethods.CANCEL_REQUEST -> handleCancelRequest(notification.params)
+            AcpMethods.AUTH_STATUS_UPDATE -> {
+                authStatus.report(AuthState.of(notification.params))
+                warnIfSignedOut()
+            }
             else -> log.debug("Unhandled ACP notification: ${notification.method}")
         }
     }
@@ -2480,6 +2531,8 @@ class SandboxAgentService(
 
     private fun publish(event: SandboxAgentEvent) {
         runCatching { recorder.record(event) }.onFailure { log.warn("Failed to record the transcript", it) }
+        // Both empty the chat, and with it a warning about the sign-in.
+        if (event is SandboxAgentEvent.SessionCleared || event is SandboxAgentEvent.SessionRestored) authStatus.transcriptCleared()
         listeners.forEach {
             runCatching { it.onEvent(event) }.onFailure { failure -> log.warn("Sandbox agent listener failed", failure) }
         }
@@ -2553,6 +2606,9 @@ class SandboxAgentService(
          * session, and on a closed tab its process is stopped once the wait is over anyway.
          */
         private const val SESSION_CLOSE_TIMEOUT_MILLIS = 3_000L
+
+        /** Bound of `auth/status`; nothing waits for it, an agent may ask its own CLI first. */
+        private const val AUTH_STATUS_TIMEOUT_MILLIS = 15_000L
 
         /** Runs the `session/close` of a closed tab, whose own scope is already cancelled. */
         private val TEARDOWN_SCOPE =

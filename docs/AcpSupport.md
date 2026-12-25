@@ -59,7 +59,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `initialize` | Yes | Idle timeout instead of a hard deadline (first-run `npx` downloads). |
 | `authenticate` | By design | `authMethods` are only logged; authentication is done in the sandbox. |
 | `logout` | By design | Authentication is set up in the sandbox, and the IDE could not log in again. |
-| `auth/status` | No | Not sent, even when `agentCapabilities.auth.status` is declared; a sign-in the agent needs shows when `session/prompt` fails with `-32000`. |
+| `auth/status` | Partial | When `agentCapabilities.auth.status` is declared: asked once the tab is connected and whenever another session is entered. `unauthenticated` is told as a warning in the chat, and prompts are not held back. The accounts are neither shown nor written to the IDE log. |
 | `session/new` | Yes | `mcpServers` is always `[]` (by design): an MCP server of the IDE would run in the sandbox with what the IDE hands it, and the IDE's own MCP server would reach the host. `additionalDirectories` is not sent (by design): the IDE does not know the mounts of the sandbox, which are set up on its side. `systemPrompt` is the one of the project settings, in the `append` mode, when the agent declares `sessionCapabilities.systemPrompt` (otherwise a notice says it was not sent); `override` is never sent (by design): it would drop the tool guidance and safety notes of the agent. The value sent is recorded in the snapshot. |
 | `session/options` | By design | Not sent, and neither is `configOptions` on `session/new` / `session/load` / `session/resume`. The session is created as soon as the tab is connected, so its options can be picked before the first prompt anyway, and the values last picked are set on it one by one. Handing them over with `session/new` was no faster (claude-agent-acp 0.119.2, 2026-12-25: about 1.3 s either way, nearly all of it the change of the model), and agents without the capability would still need the present way. |
 | `session/load` | Yes | When `loadSession` is declared. `systemPrompt` is the one recorded in the snapshot, not the current setting; none without a record. A failure is shown under the local record, which stays on screen. |
@@ -84,7 +84,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `elicitation/create` | Partial | Form mode only; a form with a property the plugin cannot draw is refused with `-32602`. |
 | `elicitation/complete` | By design | Belongs to URL mode, which is not advertised. |
 | `$/cancel_request` | Yes | Withdraws a pending permission request or form. |
-| `auth/status_update` | No | Ignored and logged if received. |
+| `auth/status_update` | Partial | As the answer of `auth/status`: only `unauthenticated` is told, once until the agent signed in. |
 | `fs/*`, `terminal/*` | By design | Answered with `-32601` (method not found), as is any other unknown request. |
 
 ---
@@ -163,7 +163,7 @@ that only clarified wording are left out.
 | v1.16.0 | Client system prompt (`systemPrompt`) | Partial (`append` only; `override` by design) |
 | v1.20.0 | Plan operations (`plan` capability, `plan_update` / `plan_removed`) | By design (§2, `plan`) |
 | v1.20.0 | Subagent sessions (`subagents` capability, `subagent_update`, `session_message`, …) | No |
-| v1.23.0 | Authentication status (`auth.status` capability, `auth/status`, `auth/status_update`) | No |
+| v1.23.0 | Authentication status (`auth.status` capability, `auth/status`, `auth/status_update`) | Partial (a warning while not signed in; accounts are not shown) |
 | v1.23.0 | `speed` config option category | Yes (as an option without a fixed slot) |
 | v1.24.0 | Session titles (`sessionCapabilities.title`, `session/set_title`) | Yes |
 | v1.26.0 | Session options (`sessionCapabilities.options`, `session/options`, initial `configOptions` on `session/new` / `session/load` / `session/resume`) | By design (§3.1, `session/options`) |

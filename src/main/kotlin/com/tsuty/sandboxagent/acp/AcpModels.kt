@@ -125,6 +125,10 @@ data class JsonRpcNotification(
 object AcpMethods {
     const val INITIALIZE = "initialize"
     const val AUTHENTICATE = "authenticate"
+    const val AUTH_STATUS = "auth/status"
+
+    /** Agent → Client notification with the content of an [AUTH_STATUS] answer. */
+    const val AUTH_STATUS_UPDATE = "auth/status_update"
     const val SESSION_NEW = "session/new"
     const val SESSION_LOAD = "session/load"
     const val SESSION_LIST = "session/list"
@@ -335,7 +339,27 @@ data class AgentCapabilities(
     val promptCapabilities: PromptCapabilities? = null,
     val sessionCapabilities: SessionCapabilities? = null,
     val mcpCapabilities: McpCapabilities? = null,
+    val auth: AgentAuthCapabilities? = null,
 )
+
+@Serializable
+data class AgentAuthCapabilities(
+    /** `auth/status` and `auth/status_update` (ACP v1.23). */
+    @Serializable(with = FlexibleBooleanSerializer::class) val status: Boolean = false,
+)
+
+/** The `state` of `auth/status` and `auth/status_update`; any other value says nothing. */
+object AuthState {
+    const val AUTHENTICATED = "authenticated"
+    const val UNAUTHENTICATED = "unauthenticated"
+
+    /**
+     * Reads the state alone and never fails: the payload also names the account of the user, which
+     * must not reach the IDE log through the message of a decoding error.
+     */
+    fun of(payload: JsonElement?): String? =
+        ((payload as? JsonObject)?.get("state") as? JsonPrimitive)?.takeIf { it.isString }?.content
+}
 
 @Serializable
 data class AuthMethod(
