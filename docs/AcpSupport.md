@@ -43,7 +43,7 @@ Legend used below:
 | `session.configOptions.boolean` | `{}` | Drawn as a toggle (§5), with or without JCEF. |
 | `session.notices` | `{}` | Shown as a line of the transcript (§4), with or without JCEF. |
 | `session.compaction` | `{}` | Compactions are shown as an entry of the transcript (§4), with or without JCEF. |
-| `plan` | Omitted (no) | Plan operations (`plan_update` / `plan_removed`) are not handled; the plan is drawn from `plan`. |
+| `plan` | Omitted (by design) | The plan is drawn from `plan`. Plan operations (`plan_update` / `plan_removed`) would show little more: claude-agent-acp shares one task list between its agents and shows the plan of its plan mode in the permission card already, and codex-acp sends the plan of its plan mode as an agent message once it is complete (by their sources, 2026-12-25). |
 | `subagents` | Omitted (no) | Child sessions of subagents are not received. |
 
 An omitted capability means "unsupported" to the agent, which then must not use the feature.
@@ -107,7 +107,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `notice` | Yes | One line of plain text, colored by `severity`; live only, never stored in the snapshot. |
 | `compaction_update` / `compaction_summary_chunk` | Yes | One entry per `compactionId`, kept where it was first reported and patched there; the summary is folded away. Stored in the snapshot. One still `in_progress` when the turn ends is marked `cancelled`. |
 
-| `plan_update` / `plan_removed` | No | Not sent: the `plan` client capability is not advertised. Ignored if received. |
+| `plan_update` / `plan_removed` | By design | Not sent: the `plan` client capability is not advertised. Ignored if received. |
 | `subagent_update` / `session_message` / `session_message_chunk` | No | Not sent: the `subagents` client capability is not advertised. Ignored if received. |
 
 Any variant the plugin does not know is ignored and logged, never a decoding failure.
@@ -161,7 +161,7 @@ that only clarified wording are left out.
 | v1.11.0 | Session notices | Yes |
 | v1.11.0 | Session compaction | Yes |
 | v1.16.0 | Client system prompt (`systemPrompt`) | Partial (`append` only; `override` by design) |
-| v1.20.0 | Plan operations (`plan` capability, `plan_update` / `plan_removed`) | No |
+| v1.20.0 | Plan operations (`plan` capability, `plan_update` / `plan_removed`) | By design (§2, `plan`) |
 | v1.20.0 | Subagent sessions (`subagents` capability, `subagent_update`, `session_message`, …) | No |
 | v1.23.0 | Authentication status (`auth.status` capability, `auth/status`, `auth/status_update`) | No |
 | v1.23.0 | `speed` config option category | Yes (as an option without a fixed slot) |
