@@ -15,7 +15,7 @@ While leveraging the IDE's lightweight nature and rich GUI (editor, Diff viewers
 - **Local Session Search**: `Search Local Sessions` in the tool window options menu searches the full text of the locally stored sessions and their backups, deleted sessions included on request. The matching part is previewed as pretty printed JSON with the match highlighted, and a result reopens the session or opens it in a Read Only tab.
 - **New Session from a Record**: When a sandbox is gone and its sessions with it, the local record of a conversation can be handed to a new session: it is written to a Markdown file of the project and attached to a draft prompt that asks the agent to read it. Nothing is sent until you send it.
 - **Multiple Agents**: Several ACP agents can be enabled side by side in the same sandbox, each tab running one of them with its own icon and color. Sessions stay with the agent they belong to, and a session of an agent that is no longer enabled still opens read only.
-- **ACP (Agent Client Protocol) Compliant**: Complies with JSON-RPC 2.0-based ACP v1, enabling connections to ACP-compatible agents such as Claude Code. Checked against ACP release `v1.26.0` (`schema-v1.39.0`); which ACP features are supported is listed in [docs/AcpSupport.md](docs/AcpSupport.md).
+- **ACP (Agent Client Protocol) Compliant**: Complies with JSON-RPC 2.0-based ACP v1, enabling connections to ACP-compatible agents such as Claude Code. Checked against ACP release `v1.26.1` (`schema-v1.39.1`); which ACP features are supported is listed in [docs/AcpSupport.md](docs/AcpSupport.md).
 
 ---
 

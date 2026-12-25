@@ -16,8 +16,8 @@ A feature also needs the agent: the plugin can only use what the agent declares 
 | Item | Value |
 |---|---|
 | Protocol version | `1` (sent in `initialize`; an agent answering less than 1 is an error) |
-| Checked against | ACP release `v1.26.0` / `schema-v1.39.0` (2026-12-16), `schema/v1/schema.json` and `meta.json` |
-| Plugin version | 0.0.13 |
+| Checked against | ACP release `v1.26.1` / `schema-v1.39.1` (2026-12-22), `schema/v1/schema.json` and `meta.json` |
+| Plugin version | 0.0.14 |
 | Unstable features (`schema.unstable.json`) | Not implemented, see §7 |
 | ACP v2 (`schema-v2.0.0-alpha.*`) | Not implemented |
 
@@ -106,7 +106,6 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `usage_update` | Yes | Context usage and cost. |
 | `notice` | Yes | One line of plain text, colored by `severity`; live only, never stored in the snapshot. |
 | `compaction_update` / `compaction_summary_chunk` | Yes | One entry per `compactionId`, kept where it was first reported and patched there; the summary is folded away. Stored in the snapshot. One still `in_progress` when the turn ends is marked `cancelled`. |
-
 | `plan_update` / `plan_removed` | By design | Not sent: the `plan` client capability is not advertised. Ignored if received. |
 | `subagent_update` / `session_message` / `session_message_chunk` | No | Not sent: the `subagents` client capability is not advertised. Ignored if received. |
 
@@ -172,7 +171,7 @@ that only clarified wording are left out.
 
 ## 7. Unstable features
 
-Nothing of `schema.unstable.json` is implemented. As of v1.26.0 that includes, among others:
+Nothing of `schema.unstable.json` is implemented. As of v1.26.1 that includes, among others:
 `session/fork`, `session/archive` / `session/unarchive`, `session/status`,
 `providers/*`, `quota/status` / `quota/status_update`,
 `prompt_suggestions_update`, `cursor_update`, `mcp/message`, and the proxy methods

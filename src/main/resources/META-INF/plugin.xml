@@ -15,7 +15,7 @@
       The plugin talks to the agent over stdio using the
       <a href="https://agentclientprotocol.com/">Agent Client Protocol (ACP v1)</a>, a JSON-RPC 2.0 based protocol,
       so any ACP-compatible agent (for example the Claude Code ACP adapter) can be used.
-      Checked against ACP release <code>v1.26.0</code> (<code>schema-v1.39.0</code>); unstable ACP features are not used.
+      Checked against ACP release <code>v1.26.1</code> (<code>schema-v1.39.1</code>); unstable ACP features are not used.
     </p>
 
     <h3>Highlights</h3>
@@ -78,6 +78,27 @@
     ]]></description>
 
     <change-notes><![CDATA[
+    <h3>0.0.14</h3>
+    <ul>
+        <li><code>New Session from This Record</code> hands the local record of a conversation to a new session, for
+            example when its sandbox is gone: the record is written to a Markdown file under
+            <code>.sandbox-agent/handoff/</code> of the project and attached to a draft prompt in a new tab. Nothing
+            is sent until you send it. It is in the menus of the session list, the tabs and <b>Recent sessions</b>,
+            and in the toolbar of a read-only tab.</li>
+        <li>When the agent cannot reopen a session, the chat says that only the local record is shown and the agent
+            has no context of it; the session used to look continued.</li>
+        <li>Sessions created outside this plugin, such as by the agent's own CLI, are marked with an icon behind
+            their title in the session list, <b>Recent sessions</b> and the local session search.</li>
+        <li><code>Rename</code> also renames the session on the agent's side when the agent supports it. If the agent
+            refuses, the title stays in the IDE and a notice in the chat says so.</li>
+        <li>The chat warns when the agent reports that it is not signed in, before the first prompt fails. Prompts
+            can still be sent.</li>
+        <li>The plan card is hidden while the agent's plan is empty; it used to stay as an empty card.</li>
+        <li>A local session record that cannot be read, because it is damaged or was written by a later version of
+            the plugin, is backed up before it is replaced; it used to be lost.</li>
+        <li>From 2026.2 on, the bundled <code>Web Browser (JCEF)</code> plugin is a required dependency and has to
+            be enabled.</li>
+    </ul>
     <h3>0.0.13</h3>
     <ul>
         <li>The <code>Working…</code> time of a running group of tool calls counts from when the run began, also
