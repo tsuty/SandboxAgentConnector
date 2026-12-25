@@ -12,7 +12,6 @@ import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindowManager
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.tsuty.sandboxagent.acp.SessionListEntry
@@ -234,9 +233,9 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
         val popup = JBPopupFactory.getInstance()
             .createPopupChooserBuilder(agents)
             .setRenderer(
-                SimpleListCellRenderer.create { label, entry, _ ->
-                    label.text = if (entry.id == default.id) "${entry.nameOrDefault()} (default)" else entry.nameOrDefault()
-                    label.icon = SandboxAgentIcons.agentIcon(entry.iconSvgOrNull(), AgentMark.NONE, settings.agentColorOrNull(entry.id))
+                labelListCellRenderer { entry ->
+                    text = if (entry.id == default.id) "${entry.nameOrDefault()} (default)" else entry.nameOrDefault()
+                    icon = SandboxAgentIcons.agentIcon(entry.iconSvgOrNull(), AgentMark.NONE, settings.agentColorOrNull(entry.id))
                 },
             )
             .setTitle("New Tab with Agent")

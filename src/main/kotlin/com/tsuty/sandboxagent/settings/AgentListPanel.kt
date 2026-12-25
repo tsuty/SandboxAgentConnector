@@ -10,11 +10,11 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.ColoredTableCellRenderer
 import com.intellij.ui.ColorPanel
 import com.intellij.openapi.ui.popup.JBPopupFactory
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.ToolbarDecorator
 import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
+import com.tsuty.sandboxagent.ui.labelListCellRenderer
 import java.awt.BorderLayout
 import javax.swing.JPanel
 import javax.swing.ListSelectionModel
@@ -181,7 +181,7 @@ class AgentListPanel : JPanel(BorderLayout()) {
         if (addable.isEmpty() || point == null) return
         JBPopupFactory.getInstance()
             .createPopupChooserBuilder(addable)
-            .setRenderer(SimpleListCellRenderer.create("") { it.name })
+            .setRenderer(labelListCellRenderer { text = it.name })
             .setTitle("Add Agent")
             .setNamerForFiltering { it.name }
             .setItemChosenCallback { agent ->

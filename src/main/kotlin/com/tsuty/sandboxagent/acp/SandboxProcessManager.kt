@@ -8,8 +8,6 @@ import com.intellij.execution.process.ProcessListener
 import com.intellij.execution.process.ProcessOutputType
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.util.Key
-import com.intellij.openapi.util.SystemInfo
-import com.intellij.util.EnvironmentUtil
 import com.intellij.util.execution.ParametersListUtil
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -151,11 +149,11 @@ class SandboxProcessManager(
         val cli = config.sandboxCommand.trim()
         if (cli.isEmpty()) return false
         if (cli.contains('/') || cli.contains(File.separatorChar)) return File(cli).canExecute()
-        if (SystemInfo.isMac) {
-            val shellPath = EnvironmentUtil.getValue("PATH")
-            if (shellPath != null && PathEnvironmentVariableUtil.findInPath(cli, shellPath, null) != null) return true
-        }
-        return PathEnvironmentVariableUtil.findExecutableInPathOnAnyOS(cli) != null
+        return isExecutableOnPath(
+            cli,
+            PathEnvironmentVariableUtil.getPathVariableValue(),
+            PathEnvironmentVariableUtil.getWindowsExecutableFileExtensions(),
+        )
     }
 
     /**
@@ -276,5 +274,26 @@ class SandboxProcessManager(
 
         /** Bound of the launcher probe; `--help` returns at once, a hung launcher proves nothing. */
         private const val LAUNCHER_PROBE_TIMEOUT_SECONDS: Long = 15
+
+        /**
+         * Whether a directory of [path] holds an executable file called [name]. Where
+         * [windowsExtensions] (`PATHEXT`, empty on other systems) are given, the file has to have
+         * one of them, written in [name] or not.
+         *
+         * The platform's own lookup is not used: 2026.3 schedules the methods 2026.1 has for
+         * removal, and their replacement (`findFirst`) only exists from 2026.3 on.
+         */
+        internal fun isExecutableOnPath(name: String, path: String?, windowsExtensions: List<String>): Boolean {
+            if (path == null) return false
+            val fileNames = when {
+                windowsExtensions.isEmpty() -> listOf(name)
+                windowsExtensions.any { name.endsWith(it, ignoreCase = true) } -> listOf(name)
+                else -> windowsExtensions.map { name + it }
+            }
+            return PathEnvironmentVariableUtil.getPathDirs(path)
+                .map(::File)
+                .filter { it.isAbsolute && it.isDirectory }
+                .any { dir -> fileNames.any { File(dir, it).run { isFile && canExecute() } } }
+        }
     }
 }

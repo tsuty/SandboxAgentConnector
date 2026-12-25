@@ -8,7 +8,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
 import com.intellij.openapi.ui.Messages
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.bindIntValue
@@ -19,6 +18,7 @@ import com.intellij.ui.dsl.builder.rows
 import com.tsuty.sandboxagent.acp.ProbeResult
 import com.tsuty.sandboxagent.acp.SandboxProcessManager
 import com.tsuty.sandboxagent.acp.SandboxVariables
+import com.tsuty.sandboxagent.ui.labelListCellRenderer
 import javax.swing.DefaultComboBoxModel
 
 /** `Settings > Tools > Sandbox Agent Connector`. */
@@ -26,7 +26,7 @@ class SandboxAgentSettingsConfigurable(private val project: Project) : BoundConf
     private val settings get() = SandboxAgentSettingsState.getInstance(project)
 
     private val sandboxTypeCombo = ComboBox(DefaultComboBoxModel(SandboxTypes.ALL.toTypedArray())).apply {
-        renderer = SimpleListCellRenderer.create("") { it.label }
+        renderer = labelListCellRenderer { text = it.label }
     }
 
     private val sandboxNameField = JBTextField().apply {
@@ -34,7 +34,7 @@ class SandboxAgentSettingsConfigurable(private val project: Project) : BoundConf
     }
 
     private val loginShellCombo = ComboBox(DefaultComboBoxModel(LoginShells.ALL.toTypedArray())).apply {
-        renderer = SimpleListCellRenderer.create("") { it.label }
+        renderer = labelListCellRenderer { text = it.label }
     }
 
     // The command line these settings produce is deliberately not shown: it carries nothing the
