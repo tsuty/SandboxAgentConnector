@@ -207,6 +207,21 @@ class SessionTranscriptRecorderTest {
     }
 
     @Test
+    fun `an emptied plan keeps its place and an empty first plan is not recorded`() {
+        val recorder = SessionTranscriptRecorder()
+
+        recorder.record(SandboxAgentEvent.PlanUpdated(emptyList()))
+        assertTrue(recorder.entries().isEmpty())
+
+        recorder.record(SandboxAgentEvent.PlanUpdated(listOf(PlanEntry(content = "fix"))))
+        recorder.record(SandboxAgentEvent.PlanUpdated(emptyList()))
+        assertTrue(assertIs<PlanSnapshotEntry>(recorder.entries().single()).entries.isEmpty())
+
+        recorder.record(SandboxAgentEvent.PlanUpdated(listOf(PlanEntry(content = "next"))))
+        assertEquals("next", assertIs<PlanSnapshotEntry>(recorder.entries().single()).entries.single().content)
+    }
+
+    @Test
     fun `the plan is refreshed instead of being appended again`() {
         val recorder = SessionTranscriptRecorder()
 

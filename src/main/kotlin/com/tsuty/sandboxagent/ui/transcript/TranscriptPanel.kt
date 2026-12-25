@@ -338,8 +338,15 @@ class TranscriptPanel(
         anchorTurnEnd()
     }
 
-    /** Shows or refreshes the plan reported by a `plan` session update. */
+    /**
+     * Shows or refreshes the plan reported by a `plan` session update. An empty one clears the
+     * plan: its card is hidden, and shown again in its place with the next entries.
+     */
     fun showPlan(entries: List<PlanEntry>) {
+        if (entries.isEmpty()) {
+            planId?.let { post(BlockHtmlEvent(it, "")) }
+            return
+        }
         // Written as a GFM task list so the document draws real check boxes; the running task is
         // the only one emphasized.
         val text = entries.joinToString("\n") { entry ->

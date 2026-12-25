@@ -285,6 +285,8 @@
         var entry = entries[event.id];
         if (!entry) return;
         fillMarkdown(entry.body, event.html);
+        // A plan the agent emptied: a card without a body says nothing.
+        entry.node.hidden = !event.html;
     }
 
     function addAttachments(event) {

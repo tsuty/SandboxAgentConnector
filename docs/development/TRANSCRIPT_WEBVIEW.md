@@ -124,7 +124,7 @@ transcript instead of doubling it.
 | `agent` | `name`, `iconSymbol` | title of the agent blocks and the `ra-icon-agent` symbol of the sprite, as the selected ACP agent presents itself (see `ICONS.md`) |
 | `block` | `id`, `role`, `html`, `streaming` | add a transcript block |
 | `stream` | `id`, `text` | append raw text to a streaming block, below its latest Markdown rendering if any |
-| `blockHtml` | `id`, `html` | replace the body of a block with its rendered Markdown |
+| `blockHtml` | `id`, `html` | replace the body of a block with its rendered Markdown; the block is hidden while `html` is empty (a plan the agent emptied) |
 | `attachments` | `id`, `chips` | add attachment chips to a `USER` block (a replay reports them after the prompt) |
 | `images` | `id`, `sources`, `alt` | add images below an agent block, outside its body (a `blockHtml` leaves them); `sources` are `data:` URIs of a raster type |
 | `compaction` | `id`, `headline`, `running`, `failed`, `summaryHtml` | add a compaction of the context, or redraw the entry of `id` where it stands, keeping its summary open or closed |

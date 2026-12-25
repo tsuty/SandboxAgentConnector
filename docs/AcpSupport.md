@@ -97,7 +97,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `agent_message_chunk` | Yes | `messageId` is used to compare replayed history with the local transcript. An answer streamed after the turn ended (the agent went on once a background task finished) is saved and followed by a refresh of the workspace once no update arrived for 1 s; its block stays open, so a continuation of the same message is added to it. |
 | `agent_thought_chunk` | Yes | |
 | `tool_call` / `tool_call_update` | Yes | `title`, `name`, `kind`, `status`, `content`, `locations`, `rawInput`, `rawOutput`. `name` is the title of a card without `title`. |
-| `plan` | Yes | |
+| `plan` | Yes | One card, refreshed in place; hidden while the plan is empty. |
 | `available_commands_update` | Yes | Slash command popup. |
 | `current_mode_update` | Yes | |
 | `current_model_update` | Yes (legacy) | Not in the v1 schema. |

@@ -186,6 +186,8 @@ class SessionTranscriptRecorder {
     private fun upsertPlan(event: SandboxAgentEvent.PlanUpdated) {
         val index = planIndex
         if (index == null) {
+            // Nothing is shown for a plan that is empty from the start, so nothing is recorded.
+            if (event.entries.isEmpty()) return
             endAgentMessage()
             entries += PlanSnapshotEntry(event.entries)
             planIndex = entries.lastIndex
