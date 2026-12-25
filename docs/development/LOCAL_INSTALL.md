@@ -12,11 +12,11 @@ Publishing and signing for JetBrains Marketplace (`publishPlugin` / `signPlugin`
 |---|---|
 | JDK | JDK 25 (`javaVersion=25` in `../../gradle.properties` is applied via `kotlin { jvmToolchain(25) }`). Gradle must be able to resolve a JDK 25 toolchain (the JVM that runs Gradle itself only needs 17 or higher) |
 | Build Tool | Bundled Gradle Wrapper (`./gradlew`) |
-| Target IDE | JetBrains IDE with build number `261` (2026.1 branch) or later, with the Markdown plugin enabled (IntelliJ IDEA, GoLand, WebStorm, PyCharm, etc.) |
+| Target IDE | JetBrains IDE with build number `261` (2026.1 branch) or later, with the Markdown and Web Browser (JCEF) plugins enabled (IntelliJ IDEA, GoLand, WebStorm, PyCharm, etc.) |
 | Network | Required during the initial build to download the IntelliJ Platform and dependencies |
 
 The plugin declares two mandatory dependencies (`com.intellij.modules.platform` and `org.intellij.plugins.markdown`) and one optional dependency (`org.jetbrains.plugins.terminal`).
-The Markdown plugin is bundled with most JetBrains IDEs, so the plugin can also be used in IDEs tailored for specific languages, but it **cannot be installed or enabled in IDEs where the Markdown plugin is missing or disabled**.
+The Markdown plugin is bundled with most JetBrains IDEs, so the plugin can also be used in IDEs tailored for specific languages, but it **cannot be installed or enabled in IDEs where the Markdown plugin is missing or disabled**. The same goes for the bundled Web Browser (JCEF) plugin from 2026.2 on; in 2026.1 JCEF is part of the platform.
 The Terminal plugin is used for the "Open Sandbox Terminal" feature; if it is missing, that specific feature will be unavailable, but the rest of the plugin will function normally.
 
 ---
@@ -122,8 +122,8 @@ Perform only steps 1 to 3 above. Configuration values (`SandboxAgentSettingsStat
   This ensures future IDE builds will not reject the plugin as "incompatible" and can be installed directly.
 - The build platform is fixed to `platformVersion=2026.1.5.3` (`IU`; IntelliJ IDEA has no IC distribution from 2026.1 on).
   It is the oldest supported IDE, and we mechanically check for missing APIs in newer IDEs using Plugin Verifier.
-- The mandatory dependencies are `com.intellij.modules.platform` and `org.intellij.plugins.markdown`, which are bundled with most IDEs.
-  Therefore the plugin can be installed not only on IntelliJ IDEA, but also on GoLand, WebStorm, PyCharm, etc. — as long as the Markdown plugin is present and enabled.
+- The mandatory dependencies are `com.intellij.modules.platform`, `org.intellij.plugins.markdown` and `com.intellij.modules.jcef`, which are bundled with most IDEs.
+  Therefore the plugin can be installed not only on IntelliJ IDEA, but also on GoLand, WebStorm, PyCharm, etc. — as long as the Markdown and Web Browser (JCEF) plugins are present and enabled.
 - The optional dependency `org.jetbrains.plugins.terminal` is used to provide the sandbox terminal feature within the IDE.
 
 ---
@@ -140,7 +140,7 @@ Perform only steps 1 to 3 above. Configuration values (`SandboxAgentSettingsStat
 ### Tool window is not displayed
 
 - Check whether the plugin is disabled under `Settings → Plugins → Installed`.
-- Check whether the required `Markdown` plugin is disabled; if it is, this plugin is automatically disabled as well.
+- Check whether the required `Markdown` or `Web Browser (JCEF)` plugin is disabled; if one is, this plugin is automatically disabled as well.
 - Try opening via `View → Tool Windows → Sandbox Agent`.
 - If it still does not appear, check `idea.log` for exceptions (see below).
 
@@ -185,7 +185,7 @@ Follow and check off each item below in order:
 - [ ] `./gradlew clean buildPlugin` finishes with `BUILD SUCCESSFUL`
 - [ ] `../../build/distributions/SandboxAgentConnector-0.0.1.zip` exists
 - [ ] Target IDE's build number in `Help → About` is `261` or later
-- [ ] The `Markdown` plugin is enabled under `Settings → Plugins` in the target IDE
+- [ ] The `Markdown` and (2026.2 or later) `Web Browser (JCEF)` plugins are enabled under `Settings → Plugins` in the target IDE
 - [ ] Successfully selected the ZIP via `Settings → Plugins → ⚙ → Install Plugin from Disk...`
 - [ ] Clicked `Restart IDE` and the IDE restarted normally
 - [ ] `Sandbox Agent Connector 0.0.1` appears in `Settings → Plugins → Installed` in an enabled state

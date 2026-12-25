@@ -21,9 +21,9 @@ While leveraging the IDE's lightweight nature and rich GUI (editor, Diff viewers
 
 ## Prerequisites
 
-- **Target IDEs**: JetBrains IDE 2026.1 (Build 261) or later, with the bundled Markdown plugin enabled (IntelliJ IDEA, GoLand, WebStorm, PyCharm, etc.)
-  - The plugin depends on `com.intellij.modules.platform` and `org.intellij.plugins.markdown`, so it cannot be enabled in IDEs where the Markdown plugin is missing or disabled. The bundled Terminal plugin (`org.jetbrains.plugins.terminal`) is an optional dependency used by `Open Sandbox Terminal`.
-  - The transcript needs JCEF (a JetBrains Runtime with the embedded browser, `ide.browser.jcef.enabled`). Where JCEF is unavailable, a plain text fallback view is shown and permission requests cannot be answered there.
+- **Target IDEs**: JetBrains IDE 2026.1 (Build 261) or later, with the bundled Markdown and Web Browser (JCEF) plugins enabled (IntelliJ IDEA, GoLand, WebStorm, PyCharm, etc.)
+  - The plugin depends on `com.intellij.modules.platform`, `org.intellij.plugins.markdown` and `com.intellij.modules.jcef`, so it cannot be enabled in IDEs where the Markdown plugin or, from 2026.2 on, the Web Browser (JCEF) plugin is missing or disabled (in 2026.1 JCEF is part of the platform). The bundled Terminal plugin (`org.jetbrains.plugins.terminal`) is an optional dependency used by `Open Sandbox Terminal`.
+  - The transcript needs JCEF (a JetBrains Runtime with the embedded browser, `ide.browser.jcef.enabled`). Where the runtime does not support JCEF, a plain text fallback view is shown and permission requests cannot be answered there.
 - **JDK**: JDK 25 for building (`kotlin { jvmToolchain(25) }`; Gradle must be able to resolve a JDK 25 toolchain, while the JVM running Gradle itself only needs 17 or higher)
 - **Sandbox Environment**: Docker Sandboxes (`sbx`), Docker, Apple Container, WSL Containers, etc.
 

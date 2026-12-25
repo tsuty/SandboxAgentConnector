@@ -296,7 +296,8 @@ out gets three fresh ones.
 * `JBCefApp.isSupported() == false` environments (runtime without JCEF, registry
   `ide.browser.jcef.enabled=false`, headless tests, some Remote Development setups) show the plain
   text fallback plus a notice. A permission request cannot be answered there, which the notice
-  spells out.
+  spells out. The fallback does not cover a disabled *Web Browser (JCEF)* plugin (2026.2 or later):
+  that is a required dependency, so the IDE does not load this plugin without it.
 * `View Page Source` of the browser context menu: the document is handed to Chromium as a string
   (`loadHTML`), and `view-source:` asks the network stack for the URL again — which yields nothing
   here, so the entry only ever looked broken. `JcefTranscriptView` removes it

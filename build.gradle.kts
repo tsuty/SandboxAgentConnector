@@ -24,6 +24,8 @@ dependencies {
         )
         // Ships `org.intellij.markdown`, the parser used to render the agent answers (see MarkdownView).
         bundledPlugin("org.intellij.plugins.markdown")
+        // The embedded browser of the transcript: a plugin of its own from 2026.2 on.
+        bundledPlugin("com.intellij.modules.jcef")
         // Optional at runtime: opens the sandbox terminal (see SandboxTerminal).
         bundledPlugin("org.jetbrains.plugins.terminal")
         testFramework(org.jetbrains.intellij.platform.gradle.TestFrameworkType.Platform)

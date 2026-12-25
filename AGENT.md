@@ -17,12 +17,14 @@ For detailed specifications and architecture, see [docs/Specification.md](docs/S
 
 ## Prerequisites / Environment
 
-- **Target IDEs**: JetBrains IDE 2026.1 (Build 261) or later, with the bundled Markdown plugin enabled.
-  - The plugin depends on `com.intellij.modules.platform` and `org.intellij.plugins.markdown`, so it cannot be
-    enabled in IDEs where the Markdown plugin is missing or disabled.
+- **Target IDEs**: JetBrains IDE 2026.1 (Build 261) or later, with the bundled Markdown and Web Browser (JCEF)
+  plugins enabled.
+  - The plugin depends on `com.intellij.modules.platform`, `org.intellij.plugins.markdown` and
+    `com.intellij.modules.jcef`, so it cannot be enabled in IDEs where the Markdown plugin or, from 2026.2 on, the
+    Web Browser (JCEF) plugin is missing or disabled.
   - `org.jetbrains.plugins.terminal` is an optional dependency, used by `Open Sandbox Terminal`.
-  - The transcript needs JCEF (`ide.browser.jcef.enabled`). Where JCEF is unavailable, a plain text fallback view is
-    shown.
+  - The transcript needs JCEF (`ide.browser.jcef.enabled`). Where the runtime does not support JCEF, a plain text
+    fallback view is shown.
 - **JDK**: JDK 25 is required for building (`kotlin { jvmToolchain(25) }`). The JVM running Gradle itself only needs
   17 or higher.
 - **Sandbox Environment**: Docker Sandboxes (`sbx`), Docker, Apple Container, WSL Containers, etc.

@@ -64,7 +64,8 @@
         <li>Open the <b>Sandbox Agent</b> tool window, attach to the sandbox and send your first prompt.</li>
     </ol>
     <p>
-      The bundled Markdown plugin is a required dependency, and the transcript needs JCEF: where
+      The bundled Markdown plugin and, from 2026.2 on, the bundled Web Browser (JCEF) plugin are required
+      dependencies. The transcript needs a runtime that supports JCEF: where
       <code>JBCefApp.isSupported()</code> is <code>false</code>, the transcript falls back to plain text and
       permission requests cannot be answered.
     </p>
@@ -233,6 +234,9 @@
     <depends>com.intellij.modules.platform</depends>
     <!-- Bundled with every IDE: provides `org.intellij.markdown`, used to render the agent answers. -->
     <depends>org.intellij.plugins.markdown</depends>
+    <!-- The embedded browser of the transcript: a bundled plugin of its own from 2026.2 on, an alias
+         of the platform in 2026.1. -->
+    <depends>com.intellij.modules.jcef</depends>
     <!-- Bundled as well, but switchable: it is what opens a terminal in the sandbox (SandboxTerminal). -->
     <depends optional="true" config-file="withTerminal.xml">org.jetbrains.plugins.terminal</depends>
 

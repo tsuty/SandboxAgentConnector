@@ -29,6 +29,7 @@ dependencies {
         localPlugin(project(":"))
         // Required by Sandbox Agent Connector, so it has to be there for it to load.
         bundledPlugin("org.intellij.plugins.markdown")
+        bundledPlugin("com.intellij.modules.jcef")
         testFramework(org.jetbrains.intellij.platform.gradle.TestFrameworkType.Platform)
         // `@TestApplication`: a test that loads both plugins into an application (PluginLoadTest).
         testFramework(org.jetbrains.intellij.platform.gradle.TestFrameworkType.JUnit5)
