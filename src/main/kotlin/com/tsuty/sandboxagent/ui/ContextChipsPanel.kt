@@ -55,6 +55,10 @@ class ContextChipsPanel(private val project: Project) :
      * another file becomes active or the selection changes.
      */
     private val dismissedAutoKeys = LinkedHashSet<String>()
+
+    /** Key of the record attached by [attachHandoff]; while it is there, nothing is auto attached. */
+    private var handoffKey: String? = null
+
     /** Coalesces the selection previews produced while the user is still dragging over the text. */
     private val previewAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
     private val emptyLabel = JBLabel("No context attached").apply {
@@ -140,6 +144,18 @@ class ContextChipsPanel(private val project: Project) :
         val item = AcpContextItem(path = file.path, content = "", image = read.image)
         addEntry(Entry("image:${file.path}", file.name, item, PromptImages.thumbnail(read.bytes)))
         return true
+    }
+
+    /**
+     * Attaches the record a new session is started from. Always a link, whatever the settings say:
+     * the record may be long, and the agent reads as much of it as it needs. The next prompt is
+     * about the record alone, so auto attach adds nothing to it while the chip is there.
+     */
+    fun attachHandoff(path: String) {
+        val key = "file:$path"
+        handoffKey = key
+        addEntry(Entry(key, path.substringAfterLast('/'), AcpContextItem(path = path, content = "", link = true)))
+        refreshAutoAttachPreview()
     }
 
     /** Attaches the file opened in the active editor. Safe to call without any open editor. */
@@ -231,7 +247,7 @@ class ContextChipsPanel(private val project: Project) :
     private fun attachesFilesAsLinks(): Boolean =
         runCatching { SandboxAgentSettingsState.getInstance(project) }.getOrNull()?.attachFilesAsLinks ?: true
 
-    private fun isAutoAttachEnabled(): Boolean =
+    private fun isAutoAttachEnabled(): Boolean = (handoffKey == null || handoffKey !in entries) &&
         runCatching { SandboxAgentSettingsState.getInstance(project) }.getOrNull()?.autoAttachContext == true
 
     /**
@@ -314,6 +330,7 @@ class ContextChipsPanel(private val project: Project) :
         onRemove = {
             entries.remove(entry.key)
             rebuild()
+            if (entry.key == handoffKey) refreshAutoAttachPreview()
         },
     )
 

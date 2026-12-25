@@ -61,7 +61,7 @@ An omitted capability means "unsupported" to the agent, which then must not use 
 | `logout` | By design | Authentication is set up in the sandbox, and the IDE could not log in again. |
 | `auth/status` | No | Not sent, even when `agentCapabilities.auth.status` is declared; a sign-in the agent needs shows when `session/prompt` fails with `-32000`. |
 | `session/new` | Yes | `mcpServers` is always `[]` (by design): an MCP server of the IDE would run in the sandbox with what the IDE hands it, and the IDE's own MCP server would reach the host. `additionalDirectories` is not sent (by design): the IDE does not know the mounts of the sandbox, which are set up on its side. `systemPrompt` is the one of the project settings, in the `append` mode, when the agent declares `sessionCapabilities.systemPrompt` (otherwise a notice says it was not sent); `override` is never sent (by design): it would drop the tool guidance and safety notes of the agent. The value sent is recorded in the snapshot. |
-| `session/load` | Yes | When `loadSession` is declared. `systemPrompt` is the one recorded in the snapshot, not the current setting; none without a record. |
+| `session/load` | Yes | When `loadSession` is declared. `systemPrompt` is the one recorded in the snapshot, not the current setting; none without a record. A failure is shown under the local record, which stays on screen. |
 | `session/resume` | Yes | When `sessionCapabilities.resume` is declared. `systemPrompt` as for `session/load`. |
 | `session/list` | Yes | When `sessionCapabilities.list` is declared; pages are followed. |
 | `session/delete` | Yes | When `sessionCapabilities.delete` is declared. |
@@ -118,7 +118,7 @@ Any variant the plugin does not know is ignored and logged, never a decoding fai
 |---|---|---|
 | Prompt: `text` | Yes | |
 | Prompt: `resource` (embedded) | Yes | Selections, and whole files when `attachFilesAsLinks` is off, when the agent declares `promptCapabilities.embeddedContext`. Otherwise they are inlined into a `text` block as `<context ref="file://…">…</context>`. |
-| Prompt: `resource_link` | Yes | Directories, and whole files by default (`attachFilesAsLinks`): the agent reads them inside the sandbox. Every attachment URI names the sandbox path (the project root is the `cwd`). |
+| Prompt: `resource_link` | Yes | Directories, and whole files by default (`attachFilesAsLinks`), and always the record a new session is started from: the agent reads them inside the sandbox. Every attachment URI names the sandbox path (the project root is the `cwd`). |
 | Prompt: `image` | Yes | Attached image files (PNG, JPEG, GIF, WebP up to 5 MiB) when `promptCapabilities.image` is declared, with the file's `file://` URI as `uri`. Their chip shows a thumbnail. Not from the clipboard. |
 | Prompt: `audio` | No | |
 | Shown: `text` | Yes | Markdown, sanitized. |

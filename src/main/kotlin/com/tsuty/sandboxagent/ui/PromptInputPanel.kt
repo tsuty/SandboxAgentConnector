@@ -397,6 +397,11 @@ class PromptInputPanel(
     /** Entry point for [InsertNewlineAction] when invoked through the action system rather than the locally registered shortcut. */
     fun insertNewlineFromAction() = (editor as? EditorEx)?.let { insertNewline(it) }
 
+    /** Puts [draft] into the editor for the user to look over; it is not sent. */
+    fun setDraft(draft: String) {
+        text = draft
+    }
+
     fun clearInput() {
         text = ""
     }

@@ -83,6 +83,7 @@ import com.tsuty.sandboxagent.acp.key
 import com.tsuty.sandboxagent.acp.plainText
 import com.tsuty.sandboxagent.acp.promptAttachments
 import com.tsuty.sandboxagent.acp.userPromptText
+import com.tsuty.sandboxagent.session.HandoffSource
 import com.tsuty.sandboxagent.session.LastSelectorsStore
 import com.tsuty.sandboxagent.session.LocalSessionFile
 import com.tsuty.sandboxagent.session.LocalSessionIndex
@@ -303,6 +304,12 @@ sealed interface SandboxAgentEvent {
     /** The session cannot be restored at all, so the current session is left untouched. */
     data class SessionRestoreRejected(val sessionId: String, val message: String) : SandboxAgentEvent
 
+    /**
+     * The agent could not reconnect to the session whose local record was just drawn
+     * ([SessionRestored]): the transcript stays, but the agent has no context of it.
+     */
+    data class SessionReconnectFailed(val sessionId: String, val message: String) : SandboxAgentEvent
+
     /** The panel must go back to "no current session": the transcript is cleared. */
     data object SessionCleared : SandboxAgentEvent
 
@@ -450,6 +457,8 @@ class SandboxAgentService(
      * and only redraws [ReadOnlySource.snapshot] (see [openReadOnly]).
      */
     val readOnlySource: ReadOnlySource?,
+    /** The record the first session of this tab is started from (see [handoffFrom]). */
+    startFrom: HandoffSource? = null,
 ) : Disposable {
     constructor(project: Project) : this(project, null, null)
 
@@ -565,6 +574,23 @@ class SandboxAgentService(
 
     /** The [SessionSnapshot.origin] of the current session, recorded in its snapshot. */
     private val sessionOriginRef = AtomicReference<String?>(null)
+
+    /** The record the current session was started from, recorded in its snapshot. */
+    private val handoffFromRef = AtomicReference<HandoffSource?>(null)
+
+    /**
+     * What the next `session/new` is started from. It outlives a failed start and a reconnect,
+     * until the handed over prompt had its chance: a session was used, another one was entered, or
+     * the user asked for a new one.
+     */
+    private val pendingHandoffRef = AtomicReference(startFrom)
+
+    /**
+     * The record this session was started from, or the next one will be; `null` for any other
+     * session. Only the UI needs it: the agent is told nothing but what the prompt says.
+     */
+    val handoffFrom: HandoffSource?
+        get() = readOnlySource?.snapshot?.handoffFrom ?: handoffFromRef.get() ?: pendingHandoffRef.get()
 
     /**
      * Entries of the transcript as they were last saved or restored, so leaving a session only
@@ -976,7 +1002,8 @@ class SandboxAgentService(
             SessionNewParams(cwd = resolvedCwd(), mcpServers = emptyList(), systemPrompt = SystemPrompt.append(sent)),
         )
         conflictingOwner(created.sessionId)?.let { throw SessionIdConflictException(created.sessionId, it) }
-        adoptSession(created.sessionId, title = null, pristine = true, systemPrompt = sent)
+        val startedFrom = pendingHandoffRef.get()
+        adoptSession(created.sessionId, title = startedFrom?.title, pristine = true, systemPrompt = sent, handoffFrom = startedFrom)
         if (wanted != null && sent == null) publishSystemPromptUnsupported()
         // A session freshly created by `session/new` never has a lock owner yet, so this only
         // fails if another owner raced us with a `session/load` of the very same id in between.
@@ -1042,8 +1069,10 @@ class SandboxAgentService(
         pristine: Boolean = false,
         systemPrompt: String? = null,
         origin: String? = null,
+        handoffFrom: HandoffSource? = null,
     ) {
         sessionIdRef.set(sessionId)
+        handoffFromRef.set(handoffFrom)
         sessionSystemPromptRef.set(systemPrompt)
         sessionOriginRef.set(origin)
         cancelAfterTurnPause()
@@ -1057,6 +1086,7 @@ class SandboxAgentService(
             pristineSessionRef.set(sessionId)
         } else {
             pristineSessionRef.set(null)
+            pendingHandoffRef.set(null)
         }
         trafficLogger?.onSessionEstablished(sessionId)
     }
@@ -1131,6 +1161,7 @@ class SandboxAgentService(
      */
     private fun markSessionUsed(sessionId: String) {
         pristineSessionRef.compareAndSet(sessionId, null)
+        pendingHandoffRef.set(null)
     }
 
     /**
@@ -1176,6 +1207,9 @@ class SandboxAgentService(
         recorder.clear()
         savedEntriesRef.set(null)
         sessionTitleRef.set(null)
+        // Starting over is a conversation of its own, whatever the one before was started from.
+        handoffFromRef.set(null)
+        pendingHandoffRef.set(null)
         val pristine = pristineSessionId()
         if (pristine != null) {
             publish(SandboxAgentEvent.SessionCleared)
@@ -1316,6 +1350,8 @@ class SandboxAgentService(
             return
         }
         val origin = originOnEntering(sessionId, snapshot)
+        // Without a snapshot only a session entered anew is known to this tab.
+        val startedFrom = if (snapshot != null) snapshot.handoffFrom else handoffFromRef.get()?.takeIf { sessionId == sessionIdRef.get() }
         publish(SandboxAgentEvent.SessionListLoading(true))
         try {
             // The session that is left behind was never used: it must not pile up on the agent.
@@ -1324,7 +1360,7 @@ class SandboxAgentService(
             val title = titleOf(entry, snapshot)
             if (!canRestoreSessions) {
                 // Visual restore only: the agent keeps no context for this session.
-                adoptSession(sessionId, title, systemPrompt = snapshot?.systemPrompt, origin = origin)
+                adoptSession(sessionId, title, systemPrompt = snapshot?.systemPrompt, origin = origin, handoffFrom = startedFrom)
                 snapshot?.let { restoreRecorder(it) }
                 publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot, contextRestored = false))
                 return
@@ -1333,7 +1369,7 @@ class SandboxAgentService(
             // on a mere load / resume, so it cannot tell whether the conversation changed. The
             // entries themselves are compared instead, once the background load has replayed them.
             if (snapshot != null && snapshot.isRestorable) {
-                adoptSession(sessionId, title, systemPrompt = snapshot.systemPrompt, origin = origin)
+                adoptSession(sessionId, title, systemPrompt = snapshot.systemPrompt, origin = origin, handoffFrom = startedFrom)
                 restoreRecorder(snapshot)
                 // Draw first, reconnect after: the transcript is already known locally.
                 publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot, contextRestored = true))
@@ -1342,7 +1378,7 @@ class SandboxAgentService(
                 return
             }
             // No local history: the replay is the only source, so there is nothing to back up.
-            adoptSession(sessionId, title, origin = origin)
+            adoptSession(sessionId, title, origin = origin, handoffFrom = startedFrom)
             publish(SandboxAgentEvent.SessionRestored(sessionId, title, snapshot = null, contextRestored = true))
             replayHistory(acpClient, entry, title)
         } catch (e: Exception) {
@@ -1373,7 +1409,10 @@ class SandboxAgentService(
         if (!agentCapabilities.loadSession) {
             runCatching { acpClient.resumeSession(SessionResumeParams(sessionId = sessionId, cwd = cwd, systemPrompt = systemPrompt)) }
                 .onSuccess { publishSelectors(it.models, it.modes, it.configOptions) }
-                .onFailure { log.info("session/resume failed for $sessionId", it) }
+                .onFailure {
+                    log.info("session/resume failed for $sessionId", it)
+                    publishReconnectFailure(sessionId, it)
+                }
             return null
         }
         val capture = SessionTranscriptRecorder()
@@ -1383,12 +1422,31 @@ class SandboxAgentService(
             publishSelectors(loaded.models, loaded.modes, loaded.configOptions)
         } catch (e: Exception) {
             log.info("session/load failed for $sessionId", e)
+            publishReconnectFailure(sessionId, e)
             return null
         } finally {
             suppressedReplays.remove(sessionId, capture)
         }
         capture.record(SandboxAgentEvent.ReplayFinished)
         return capture.entries()
+    }
+
+    /**
+     * Says that the agent could not reopen [sessionId], whose local record is on screen: without
+     * it the session would look continued although the agent knows nothing of it, e.g. because its
+     * sandbox was made anew. Not recorded, so the local record stays as it is.
+     */
+    private fun publishReconnectFailure(sessionId: String, error: Throwable) {
+        if (error is CancellationException || sessionIdRef.get() != sessionId) return
+        val reason = authRequiredMessage(error) ?: buildString {
+            append("The agent could not reopen this session, so it has no context of it: ")
+            append("the transcript above is the local record only.")
+            error.message?.takeIf { it.isNotBlank() }?.let {
+                append("\nThe agent reported: ")
+                append(it)
+            }
+        }
+        publish(SandboxAgentEvent.SessionReconnectFailed(sessionId, reason))
     }
 
     /**
@@ -1473,6 +1531,7 @@ class SandboxAgentService(
                 agent = agent,
                 systemPrompt = sessionSystemPromptRef.get(),
                 origin = sessionOriginRef.get(),
+                handoffFrom = handoffFromRef.get(),
             )
         }.onFailure { log.warn("Failed to save the snapshot of $sessionId", it) }.getOrNull()
         if (result == SaveResult.SAVED && sessionIdRef.get() == sessionId) savedEntriesRef.set(entries)
@@ -1510,9 +1569,10 @@ class SandboxAgentService(
         val agent = snapshotAgent()
         val systemPrompt = sessionSystemPromptRef.get()
         val origin = sessionOriginRef.get()
+        val startedFrom = handoffFromRef.get()
         savedEntriesRef.set(entries)
         val write = {
-            runCatching { snapshotStore.save(sessionId, entries, title, agent, systemPrompt, origin) }
+            runCatching { snapshotStore.save(sessionId, entries, title, agent, systemPrompt, origin, startedFrom) }
                 .onFailure { log.warn("Failed to save the snapshot of $sessionId", it) }
             Unit
         }
@@ -2064,6 +2124,7 @@ class SandboxAgentService(
         sessionTitleRef.set(null)
         sessionSystemPromptRef.set(null)
         sessionOriginRef.set(null)
+        handoffFromRef.set(null)
         suppressedReplays.clear()
         recorder.clear()
         savedEntriesRef.set(null)
@@ -2277,7 +2338,11 @@ class SandboxAgentService(
     private fun handleSessionInfo(sessionId: String?, update: SessionInfoUpdate) {
         val target = update.sessionId ?: sessionId ?: return
         val override = metadataStore()?.renameOverride(target)
-        val title = override ?: update.title
+        // The first prompt of a session started from a record is always much the same, so until the
+        // agent names the session it goes by the title of the record.
+        val title = override
+            ?: update.title?.takeIf { it.isNotBlank() }
+            ?: handoffFromRef.get()?.title?.takeIf { sessionIdRef.get() == target }
         if (sessionIdRef.get() == target) sessionTitleRef.set(title)
         sessionsRef.set(sessionsRef.get().map { if (it.sessionId == target) it.copy(title = title) else it })
         publish(SandboxAgentEvent.SessionTitleChanged(target, title))

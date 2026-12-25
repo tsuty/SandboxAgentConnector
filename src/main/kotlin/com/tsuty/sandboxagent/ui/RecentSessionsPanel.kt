@@ -3,7 +3,11 @@ package com.tsuty.sandboxagent.ui
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.popup.JBPopupFactory
+import com.intellij.openapi.ui.popup.PopupStep
+import com.intellij.openapi.ui.popup.util.BaseListPopupStep
 import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
 import com.intellij.ui.components.JBScrollPane
@@ -23,6 +27,7 @@ import java.awt.event.MouseEvent
 import javax.swing.DefaultListModel
 import javax.swing.JPanel
 import javax.swing.ListSelectionModel
+import javax.swing.SwingUtilities
 
 /**
  * What the tool window shows while it has no tab: the IDE opens it without one, and closing the
@@ -31,10 +36,13 @@ import javax.swing.ListSelectionModel
  * start a new session.
  *
  * A row is handed to [onOpen], which enters the session with its agent, or opens it read only
- * when that agent is not enabled (see `SandboxAgentTabsPanel.openRecentSession`).
+ * when that agent is not enabled (see `SandboxAgentTabsPanel.openRecentSession`). Its right click
+ * menu also starts a new session from the record ([handoff]): once a sandbox was made anew, its
+ * agent lists none of the old sessions, and this list is where they are left.
  */
 class RecentSessionsPanel(
     private val project: Project,
+    private val handoff: SessionHandoff,
     private val onOpen: (RecentSession) -> Unit,
 ) : JPanel(BorderLayout()), Disposable {
 
@@ -50,9 +58,34 @@ class RecentSessionsPanel(
         emptyText.appendSecondaryText("Start one with + above", SimpleTextAttributes.GRAYED_ATTRIBUTES, null)
         cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         addMouseListener(object : MouseAdapter() {
+            /** The popup trigger comes with the press or the release, depending on the platform. */
+            private var menuShown = false
+
+            override fun mousePressed(e: MouseEvent) {
+                menuShown = false
+                if (e.isPopupTrigger) showMenu(e)
+            }
+
+            override fun mouseReleased(e: MouseEvent) {
+                if (e.isPopupTrigger) showMenu(e)
+            }
+
             override fun mouseClicked(e: MouseEvent) {
+                if (menuShown || !SwingUtilities.isLeftMouseButton(e)) return
+                sessionAt(e)?.let(onOpen)
+            }
+
+            private fun showMenu(e: MouseEvent) {
+                if (menuShown) return
+                val session = sessionAt(e) ?: return
+                menuShown = true
+                selectedIndex = locationToIndex(e.point)
+                showRowMenu(session, RelativePoint(e))
+            }
+
+            private fun sessionAt(e: MouseEvent): RecentSession? {
                 val index = locationToIndex(e.point)
-                if (index >= 0 && getCellBounds(index, index)?.contains(e.point) == true) onOpen(model.getElementAt(index))
+                return if (index >= 0 && getCellBounds(index, index)?.contains(e.point) == true) model.getElementAt(index) else null
             }
         })
         addKeyListener(object : KeyAdapter() {
@@ -77,6 +110,17 @@ class RecentSessionsPanel(
         }
         add(header, BorderLayout.NORTH)
         add(JBScrollPane(list).apply { border = JBUI.Borders.empty() }, BorderLayout.CENTER)
+    }
+
+    private fun showRowMenu(session: RecentSession, location: RelativePoint) {
+        val open = "Open"
+        val actions = listOfNotNull(open, SessionHandoff.ACTION_TITLE.takeIf { session.hasConversation })
+        val step = object : BaseListPopupStep<String>(null, actions) {
+            override fun onChosen(selectedValue: String, finalChoice: Boolean): PopupStep<*>? = doFinalStep {
+                if (selectedValue == open) onOpen(session) else handoff.startFromRecord(session.sessionId, session.file)
+            }
+        }
+        JBPopupFactory.getInstance().createListPopup(step).show(location)
     }
 
     /** Lists the directory again off the EDT; called whenever this panel is about to be shown. */

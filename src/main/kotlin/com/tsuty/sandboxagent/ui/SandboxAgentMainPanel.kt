@@ -34,6 +34,7 @@ import com.tsuty.sandboxagent.service.SandboxAgentService
 import com.tsuty.sandboxagent.service.SessionState
 import com.tsuty.sandboxagent.session.AgentMessageEntry
 import com.tsuty.sandboxagent.session.CompactionEntry
+import com.tsuty.sandboxagent.session.HandoffRecord
 import com.tsuty.sandboxagent.session.NoticeEntry
 import com.tsuty.sandboxagent.session.PlanSnapshotEntry
 import com.tsuty.sandboxagent.session.SessionSnapshot
@@ -41,6 +42,7 @@ import com.tsuty.sandboxagent.session.ThoughtEntry
 import com.tsuty.sandboxagent.session.ToolCallEntry
 import com.tsuty.sandboxagent.session.TurnEndEntry
 import com.tsuty.sandboxagent.session.UserMessageEntry
+import com.tsuty.sandboxagent.session.hasConversation
 import com.tsuty.sandboxagent.ui.transcript.TranscriptAction
 import com.tsuty.sandboxagent.ui.transcript.TranscriptPanel
 import com.tsuty.sandboxagent.vfs.AgentWorkspaceGuard
@@ -69,6 +71,8 @@ class SandboxAgentMainPanel(
      * keeps its own sandbox process and ACP session alive independently (Ph2 §2/§4).
      */
     private val service: SandboxAgentService = SandboxAgentService.getInstance(project),
+    /** Starts sessions from a record; `null` offers none of it (the panel without its tabs). */
+    private val handoff: SessionHandoff? = null,
 ) : JPanel(BorderLayout()), Disposable {
     /**
      * A Read Only tab (a backup or a deleted session, see [SandboxAgentService.readOnlySource]):
@@ -114,6 +118,30 @@ class SandboxAgentMainPanel(
     private val deleteBackupLink = ActionLink("Delete Backup") {
         service.readOnlySource?.file?.let { BackupActions.deleteBackup(project, it) }
     }.apply { isVisible = false }
+
+    /**
+     * Offers to start a new session from the record on screen: in a Read Only tab, and where the
+     * agent could not take the session up again (see [offerHandoff]).
+     */
+    private val startFromRecordLink = ActionLink(SessionHandoff.ACTION_TITLE) {
+        val source = service.readOnlySource
+        val sessionId = source?.snapshot?.sessionId ?: service.sessionId
+        if (sessionId != null) handoff?.startFromRecord(sessionId, source?.file)
+    }.apply {
+        isVisible = false
+        toolTipText = "Attaches this record to the prompt of a new session; nothing is sent until you do"
+    }
+
+    /** The way back to the record this session was started from (see [SandboxAgentService.handoffFrom]). */
+    private val handoffSourceLink = ActionLink("") {
+        service.handoffFrom?.let { handoff?.openSource(it) }
+    }.apply { isVisible = false }
+
+    /** The snapshot drawn when the session was entered; `null` for a new or a replayed one. */
+    private var restoredSnapshot: SessionSnapshot? = null
+
+    /** `true` while the transcript is a local record the agent has no context of. */
+    private var offerHandoff = false
 
     private val messageLabel = JBLabel().apply {
         font = JBUI.Fonts.smallFont()
@@ -272,6 +300,8 @@ class SandboxAgentMainPanel(
         left.add(messageLabel, labels.apply { insets = JBUI.insetsLeft(ACTION_BAR_GAP * 2) })
         left.add(enableAgentLink, labels)
         left.add(deleteBackupLink, labels)
+        left.add(startFromRecordLink, labels)
+        left.add(handoffSourceLink, labels)
 
         val right = JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(ACTION_BAR_GAP), 0))
         right.isOpaque = false
@@ -297,6 +327,31 @@ class SandboxAgentMainPanel(
     private fun startNewSession() {
         service.startNewSession()
     }
+
+    /**
+     * Prepares the first prompt of a session started from a record: the record at [path] is
+     * attached and a draft asks the agent to read it. Sending it is up to the user. Both survive
+     * a failed connection, so starting the agent again needs no second file.
+     */
+    fun prepareHandoff(path: String) {
+        chips.attachHandoff(path)
+        promptInput.setDraft(HandoffRecord.DRAFT)
+    }
+
+    private fun updateHandoffLinks() {
+        val source = service.readOnlySource
+        startFromRecordLink.isVisible = handoff != null && (source?.snapshot?.hasConversation ?: offerHandoff)
+        val from = service.handoffFrom
+        handoffSourceLink.isVisible = handoff != null && from != null
+        if (from != null) {
+            handoffSourceLink.text = SessionHandoff.sourceLinkText(from.title)
+            handoffSourceLink.toolTipText = "Open the record this session was started from: ${from.title}"
+        }
+    }
+
+    /** The agent has no context of the restored transcript: [text] says why, and what can be done. */
+    private fun handoffHint(text: String): String =
+        if (!offerHandoff || handoff == null) text else "$text\nTo go on from it, use \"${SessionHandoff.ACTION_TITLE}\" above."
 
     private fun clearTranscript() {
         chatLog.clear()
@@ -510,8 +565,16 @@ class SandboxAgentMainPanel(
             is SandboxAgentEvent.SessionListLoading -> updateSessionsLoading(event.loading)
             is SandboxAgentEvent.SessionRestored -> onSessionRestored(event)
             is SandboxAgentEvent.SessionRestoreRejected -> chatLog.appendError(event.message)
+            is SandboxAgentEvent.SessionReconnectFailed -> {
+                offerHandoff = restoredSnapshot?.hasConversation == true
+                chatLog.appendError(handoffHint(event.message))
+                updateHandoffLinks()
+            }
             SandboxAgentEvent.SessionCleared -> {
                 clearTranscript()
+                restoredSnapshot = null
+                offerHandoff = false
+                updateHandoffLinks()
                 // The selectors belong to the session that was just left; the service publishes
                 // the ones of the fresh session (reused or newly created) right after.
                 populateSelectors(models = null, modes = null, configOptions = emptyList())
@@ -543,12 +606,17 @@ class SandboxAgentMainPanel(
         if (snapshot != null) {
             renderSnapshot(snapshot)
         }
+        restoredSnapshot = snapshot
+        offerHandoff = !event.contextRestored && !readOnly && snapshot?.hasConversation == true
         if (!event.contextRestored && !readOnly) {
             chatLog.appendSystemMessage(
-                "This agent cannot resume a session: the transcript below is restored from the local history only, " +
-                    "so the agent has no context of it.",
+                handoffHint(
+                    "This agent cannot resume a session: the transcript is restored from the local history only, " +
+                        "so the agent has no context of it.",
+                ),
             )
         }
+        updateHandoffLinks()
     }
 
     /** Redraws a stored transcript; the entries are already the final display state. */
@@ -575,6 +643,9 @@ class SandboxAgentMainPanel(
             (if (event.restored) "Session restored: " else "Session started: ") + event.sessionId,
         )
         populateSelectors(event.models, event.modes, event.configOptions)
+        restoredSnapshot = null
+        offerHandoff = false
+        updateHandoffLinks()
     }
 
     /**
@@ -786,12 +857,14 @@ class SandboxAgentMainPanel(
         if (source != null) {
             // Nothing ever connects here: the status names the file the transcript comes from.
             statusLabel.icon = null
-            val agentNotEnabled = source.file.kind == LocalSessionKind.CURRENT
-            statusLabel.text = if (agentNotEnabled) {
-                LocalSessionPresentation.agentNotEnabledStatus(service.agentName())
-            } else {
-                LocalSessionPresentation.readOnlyStatus(source.file)
+            val isCurrent = source.file.kind == LocalSessionKind.CURRENT
+            val agentNotEnabled = isCurrent && !service.isAgentEnabled
+            statusLabel.text = when {
+                agentNotEnabled -> LocalSessionPresentation.agentNotEnabledStatus(service.agentName())
+                isCurrent -> LocalSessionPresentation.localRecordStatus(service.agentName())
+                else -> LocalSessionPresentation.readOnlyStatus(source.file)
             }
+            updateHandoffLinks()
             enableAgentLink.isVisible = agentNotEnabled
             deleteBackupLink.isVisible = source.file.kind == LocalSessionKind.BACKUP
             messageLabel.icon = null
@@ -810,6 +883,7 @@ class SandboxAgentMainPanel(
         messageLabel.icon = null
         messageLabel.text = message?.takeIf { it.isNotBlank() }.orEmpty()
         updateTurnState(service.isTurnRunning, connected)
+        updateHandoffLinks()
         // The session controls only make sense while a session can exist.
         newSessionButton.isEnabled = connected
         if (!connected) {

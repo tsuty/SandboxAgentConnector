@@ -64,7 +64,8 @@ Package root: `com.tsuty.sandboxagent`, under `src/main/kotlin/...` (tests mirro
   under the version independent per-project `PluginDataDirectories`, atomic writes, `schemaVersion`),
   `LegacySessionMigration` (one-time copy of the snapshots an earlier version kept per IDE version), `SessionTranscriptRecorder`
   (builds snapshots from live transcript state), `SessionLockRegistry` (prevents the same session being
-  opened twice), `SandboxAgentStartupActivity` / `SandboxAgentProjectCloseListener` (clear stale
+  opened twice), `HandoffRecord` / `HandoffFiles` (the Markdown file a new session is started from, written to
+  `.sandbox-agent/handoff/` of the project), `SandboxAgentStartupActivity` / `SandboxAgentProjectCloseListener` (clear stale
   duplicate-open locks on project open/close so a crash never wedges the next launch).
 - **`service/`** — `SandboxAgentService`, the project-level service that is the main entry point tying
   connection lifecycle, sessions and settings together.

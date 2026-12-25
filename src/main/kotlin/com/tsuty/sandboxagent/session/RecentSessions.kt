@@ -16,6 +16,8 @@ data class RecentSession(
     val savedAt: Long,
     /** See [SessionSnapshot.isExternal]. */
     val isExternal: Boolean = false,
+    /** See [SessionSnapshot.hasConversation]: whether a new session can be started from it. */
+    val hasConversation: Boolean = false,
 )
 
 /**
@@ -59,6 +61,7 @@ object RecentSessions {
                     agentName = snapshot.agentName,
                     savedAt = snapshot.savedAt ?: modified,
                     isExternal = snapshot.isExternal,
+                    hasConversation = snapshot.hasConversation,
                 )
             }
             .sortedByDescending { it.savedAt }

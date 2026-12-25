@@ -268,7 +268,7 @@ object ToolCallPresentation {
     }
 
     /** Everything the agent reported back as text, content blocks first, `rawOutput` after. */
-    private fun outputText(toolCall: ToolCall): String? {
+    internal fun outputText(toolCall: ToolCall): String? {
         val blocks = toolCall.content
             .filterIsInstance<ToolCallContentBlock>()
             .map { it.content.plainText }
@@ -326,8 +326,8 @@ object ToolCallPresentation {
      * (an input that is still streaming in) is an ordinary call until the rest arrives.
      *
      * The card is folded like any other tool call, but what it unfolds to is the questions as
-     * they were put, not the JSON they came in. What was answered is not part of it: the call
-     * only knows what was asked.
+     * they were put, not the JSON they came in. What was answered is not part of it: the input
+     * only knows what was asked, and the answer, if any, is the output of the call.
      */
     fun askEntry(toolCall: ToolCall): AskEntry? {
         if (toolCall.kind != null && toolCall.kind != ToolKind.OTHER) return null

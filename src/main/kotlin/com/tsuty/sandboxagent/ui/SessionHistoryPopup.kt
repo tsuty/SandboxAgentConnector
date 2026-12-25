@@ -142,12 +142,14 @@ class SessionHistoryPopupStep(
 }
 
 /**
- * What the submenu of a session row offers; [BACKUPS] only while the session has backups,
+ * What the submenu of a session row offers; [START_FROM_RECORD] only for a session with a local
+ * record, [BACKUPS] only while the session has backups,
  * [DELETE_BACKUPS] while it has backups or deleted backups.
  */
 enum class SessionRowAction(val title: String, val icon: Icon) {
     RENAME("Rename", AllIcons.Actions.Edit),
     DELETE("Delete", AllIcons.Actions.GC),
+    START_FROM_RECORD(SessionHandoff.ACTION_TITLE, SandboxAgentIcons.NewSession),
     BACKUPS("Backups", AllIcons.Nodes.CopyOfFolder),
     DELETE_BACKUPS("Delete Backups Permanently…", AllIcons.General.Remove),
 }
@@ -165,10 +167,12 @@ class SessionRowActionsStep(
     private val onAction: (SessionRowAction) -> Unit,
     private val onOpenBackup: (LocalSessionFile) -> Unit,
     permanentlyDeletable: List<LocalSessionFile> = emptyList(),
+    hasRecord: Boolean = false,
 ) : BaseListPopupStep<SessionRowAction>(
     null,
     SessionRowAction.entries.filter { action ->
         when (action) {
+            SessionRowAction.START_FROM_RECORD -> hasRecord
             SessionRowAction.BACKUPS -> backups.isNotEmpty()
             SessionRowAction.DELETE_BACKUPS -> permanentlyDeletable.isNotEmpty()
             else -> true
@@ -259,6 +263,7 @@ object SessionHistoryPopup {
         anchor: JComponent,
         project: Project,
         service: SandboxAgentService,
+        handoff: SessionHandoff,
         onOpenReadOnly: (LocalSessionFile) -> Unit,
     ) {
         // The popup shows the list the service already holds and refreshes it in the background,
@@ -284,6 +289,7 @@ object SessionHistoryPopup {
                         when (action) {
                             SessionRowAction.RENAME -> SessionActions.rename(project, service, entry)
                             SessionRowAction.DELETE -> SessionActions.delete(project, service, entry)
+                            SessionRowAction.START_FROM_RECORD -> handoff.startFromRecord(entry.sessionId)
                             SessionRowAction.BACKUPS -> Unit
                             SessionRowAction.DELETE_BACKUPS ->
                                 BackupActions.deleteBackupsPermanently(project, entry.sessionId, entry.presentableTitle())
@@ -291,6 +297,7 @@ object SessionHistoryPopup {
                     },
                     onOpenBackup = onOpenReadOnly,
                     permanentlyDeletable = permanentlyDeletable,
+                    hasRecord = index.of(entry.sessionId)?.current != null,
                 )
             },
         )
@@ -455,7 +462,7 @@ object SessionHistoryPopup {
 }
 
 /**
- * `Rename` / `Delete` of one session, shared by the submenu of the session dropdown rows and the right
+ * `Rename` / `Delete` of one session (and a new session from its record), shared by the submenu of the session dropdown rows and the right
  * click of a tab. `Rename` is local only (ACP has no counterpart), `Delete` asks for a
  * confirmation and always removes the local information, even when the agent cannot delete its
  * own session.
@@ -465,6 +472,7 @@ object SessionActions {
     enum class SessionAction(val title: String, val icon: Icon) {
         RENAME("Rename", AllIcons.Actions.Edit),
         DELETE("Delete", AllIcons.Actions.GC),
+        START_FROM_RECORD(SessionHandoff.ACTION_TITLE, SandboxAgentIcons.NewSession),
     }
 
     /**
@@ -473,8 +481,12 @@ object SessionActions {
      */
     class SessionActionsStep(
         entry: SessionListEntry,
+        hasRecord: Boolean = false,
         private val onChosenAction: (SessionAction) -> Unit,
-    ) : BaseListPopupStep<SessionAction>(entry.presentableTitle(), SessionAction.entries.toList()) {
+    ) : BaseListPopupStep<SessionAction>(
+        entry.presentableTitle(),
+        SessionAction.entries.filter { it != SessionAction.START_FROM_RECORD || hasRecord },
+    ) {
 
         override fun getTextFor(value: SessionAction): String = value.title
 
@@ -493,12 +505,17 @@ object SessionActions {
         service: SandboxAgentService,
         entry: SessionListEntry,
         screenLocation: Point,
+        onStartFromRecord: (() -> Unit)? = null,
         onChanged: () -> Unit = {},
     ) {
-        val step = SessionActionsStep(entry) { action ->
+        val step = SessionActionsStep(entry, hasRecord = onStartFromRecord != null) { action ->
             val changed = when (action) {
                 SessionAction.RENAME -> rename(project, service, entry)
                 SessionAction.DELETE -> delete(project, service, entry)
+                SessionAction.START_FROM_RECORD -> {
+                    onStartFromRecord?.invoke()
+                    false
+                }
             }
             if (changed) onChanged()
         }
@@ -512,11 +529,13 @@ object SessionActions {
         entry: SessionListEntry,
         component: JComponent,
         location: Point,
+        /** `null` for a session without a local record, which then is not offered. */
+        onStartFromRecord: (() -> Unit)? = null,
         onChanged: () -> Unit = {},
     ) {
         val screenLocation = Point(location)
         SwingUtilities.convertPointToScreen(screenLocation, component)
-        showActions(project, service, entry, screenLocation, onChanged)
+        showActions(project, service, entry, screenLocation, onStartFromRecord, onChanged)
     }
 
     /** `true` when the user confirmed a new title. */

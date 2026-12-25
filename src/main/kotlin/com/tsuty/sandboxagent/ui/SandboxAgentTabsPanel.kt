@@ -6,9 +6,11 @@ import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.util.ui.JBUI
@@ -21,12 +23,15 @@ import com.tsuty.sandboxagent.service.SandboxAgentEvent
 import com.tsuty.sandboxagent.service.SandboxAgentEventListener
 import com.tsuty.sandboxagent.service.SandboxAgentService
 import com.tsuty.sandboxagent.service.SessionState
+import com.tsuty.sandboxagent.session.HandoffFiles
+import com.tsuty.sandboxagent.session.HandoffSource
 import com.tsuty.sandboxagent.session.LocalSessionFile
 import com.tsuty.sandboxagent.session.LocalSessionFileEvents
 import com.tsuty.sandboxagent.session.LocalSessionKind
 import com.tsuty.sandboxagent.session.LocalSessionSearchResult
 import com.tsuty.sandboxagent.session.RecentSession
 import com.tsuty.sandboxagent.session.SessionMetadataStore
+import com.tsuty.sandboxagent.session.SessionSnapshot
 import com.tsuty.sandboxagent.session.SessionSnapshotStore
 import com.tsuty.sandboxagent.settings.SandboxAgentSettingsBridge
 import com.tsuty.sandboxagent.settings.SandboxAgentSettingsState
@@ -40,6 +45,8 @@ import java.awt.event.InputEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.io.File
+import java.io.IOException
+import java.nio.file.Path
 import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JLabel
@@ -74,11 +81,11 @@ internal fun hitsAnyOf(point: Point, host: JComponent, container: JComponent, ta
  * its own connection running in the background the whole time, and selecting another tab is only
  * a display change ([CardLayout.show]), which is the goal Ph2 §1.2 sets for the switch.
  */
-class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout()), Disposable {
+class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout()), SessionHandoff, Disposable {
 
     private val controller = TabsController<SandboxAgentService, SandboxAgentMainPanel>(
         serviceFactory = { SandboxAgentService(project) },
-        panelFactory = { service -> SandboxAgentMainPanel(project, service) },
+        panelFactory = { service -> SandboxAgentMainPanel(project, service, handoff = this) },
     )
 
     private val cardLayout = CardLayout()
@@ -100,7 +107,7 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
     private var selectedTab: Tab? = null
 
     /** Shown instead of a tab while there is none (see [RecentSessionsPanel]). */
-    private val recentSessions = RecentSessionsPanel(project) { openRecentSession(it) }
+    private val recentSessions = RecentSessionsPanel(project, handoff = this) { openRecentSession(it) }
 
     /** `true` while [recentSessions] is the card in front. */
     private var showingRecent = false
@@ -240,11 +247,16 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
         if (target != null) popup.showUnderneathOf(target) else popup.showInCenterOf(this)
     }
 
-    /** Creates a fresh tab and connects it; `null` once [TabsController.canAddTab] is `false`. */
-    private fun addTab(agentId: String? = null): Tab? {
+    /**
+     * Creates a fresh tab and connects it; `null` once [TabsController.canAddTab] is `false`.
+     * [prepare] runs before it connects, for a tab that starts from a record ([startFrom]).
+     */
+    private fun addTab(agentId: String? = null, startFrom: HandoffSource? = null, prepare: (Tab) -> Unit = {}): Tab? {
         if (!controller.canAddTab) return null
-        val tab = controller.addTab(SandboxAgentService(project, agentId = agentId, readOnlySource = null)) ?: return null
+        val service = SandboxAgentService(project, agentId = agentId, readOnlySource = null, startFrom = startFrom)
+        val tab = controller.addTab(service) ?: return null
         cards.add(tab.panel, tab.id.toString())
+        prepare(tab)
         tab.service.connect()
         tab.service.addListener(SandboxAgentEventListener { event -> onEdt { onTabEvent(tab, event) } })
         // While it connects, so a newer version is offered without holding the tab up.
@@ -322,9 +334,8 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
             ?: SessionListEntry(sessionId = sessionId, title = title)
 
     /**
-     * Opens [file] — a backup, a deleted snapshot or the snapshot of an agent that is not enabled —
-     * in a Read Only tab, which never connects and
-     * counts towards the same [TabsController.MAX_TABS] as every other tab. The file is read off
+     * Opens [file] — a backup, a deleted snapshot, the snapshot of an agent that is not enabled or
+     * the record a session was started from — in a Read Only tab, which never connects and counts towards the same [TabsController.MAX_TABS] as every other tab. The file is read off
      * the EDT; a file that cannot be read and a full strip are reported instead of opened.
      */
     fun openReadOnlyTab(file: LocalSessionFile) {
@@ -342,9 +353,70 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
                     notify("Cannot open ${file.file.name}: the file is missing or unreadable.")
                     return@onEdt
                 }
-                val rename = runCatching { SessionMetadataStore.getInstance(project).renameOverride(snapshot.sessionId) }.getOrNull()
-                val title = rename ?: snapshot.title?.takeIf { it.isNotBlank() } ?: snapshot.sessionId
-                addReadOnlyTab(ReadOnlySource(file, snapshot, title))
+                addReadOnlyTab(ReadOnlySource(file, snapshot, titleOf(snapshot)))
+            }
+        }
+    }
+
+    /**
+     * Writes the record to a file of the project, off the EDT, and opens a tab whose prompt has it
+     * attached; the prompt is only a draft, so nothing is sent (see [SandboxAgentMainPanel.prepareHandoff]).
+     * The tab runs the agent of the record, or the default one when that is not enabled: a record
+     * can be read by any agent. The limit of tabs is checked first, so no file is written in vain.
+     */
+    override fun startFromRecord(sessionId: String, file: LocalSessionFile?) {
+        if (!controller.canAddTab) {
+            notify(TAB_LIMIT_MESSAGE)
+            return
+        }
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val written = runCatching { writeRecord(sessionId, file) }
+                .onFailure { LOG.warn("Failed to write the record of $sessionId", it) }
+            onEdt {
+                if (disposed) return@onEdt
+                val record = written.getOrElse {
+                    notify("Cannot start a session from this record: ${it.message ?: it.javaClass.simpleName}", NotificationType.ERROR)
+                    return@onEdt
+                }
+                val agentId = record.agentId.takeIf { SandboxAgentSettingsState.getInstance(project).isEnabled(it) }
+                val tab = addTab(agentId, startFrom = record.source) { it.panel.prepareHandoff(record.path) }
+                if (tab == null) notify(TAB_LIMIT_MESSAGE)
+            }
+        }
+    }
+
+    private class WrittenRecord(val path: String, val source: HandoffSource, val agentId: String)
+
+    /** Runs off the EDT; whatever keeps the record from being handed over is thrown. */
+    private fun writeRecord(sessionId: String, file: LocalSessionFile?): WrittenRecord {
+        val store = SessionSnapshotStore.forProject(project)
+        val record = file ?: store.index().of(sessionId)?.current
+        val snapshot = record?.let { store.loadFile(it.file) } ?: throw IOException("the local record is missing or unreadable.")
+        val root = project.basePath ?: throw IOException("the project has no directory to write it to.")
+        val title = titleOf(snapshot)
+        val path = HandoffFiles.write(Path.of(root), snapshot, title, snapshot.savedAt ?: record.file.lastModified())
+            ?: throw IOException("there is no conversation in it.")
+        // Written behind the back of the IDE: without this the file would not open from its chip.
+        LocalFileSystem.getInstance().refreshAndFindFileByNioFile(path)
+        return WrittenRecord(
+            path = path.toString().replace('\\', '/'),
+            source = HandoffSource(snapshot.sessionId, title, record.timestamp),
+            agentId = snapshot.ownerAgentId(SandboxAgentSettingsState.getInstance(project).legacyAgentIdOrDefault()),
+        )
+    }
+
+    private fun titleOf(snapshot: SessionSnapshot): String =
+        runCatching { SessionMetadataStore.getInstance(project).renameOverride(snapshot.sessionId) }.getOrNull()
+            ?: snapshot.title?.takeIf { it.isNotBlank() }
+            ?: snapshot.sessionId
+
+    /** The record may have been deleted since, which only moved it aside (see [HandoffSource.fileIn]). */
+    override fun openSource(source: HandoffSource) {
+        ApplicationManager.getApplication().executeOnPooledThread {
+            val file = runCatching { source.fileIn(SessionSnapshotStore.forProject(project).index()) }.getOrNull()
+            onEdt {
+                if (disposed) return@onEdt
+                if (file == null) notify("The record \"${source.title}\" is no longer stored locally.") else openReadOnlyTab(file)
             }
         }
     }
@@ -372,10 +444,10 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
         selectTab(tab)
     }
 
-    private fun notify(message: String) {
+    private fun notify(message: String, type: NotificationType = NotificationType.WARNING) {
         NotificationGroupManager.getInstance()
             .getNotificationGroup(NOTIFICATION_GROUP)
-            .createNotification(message, NotificationType.WARNING)
+            .createNotification(message, type)
             .notify(project)
     }
 
@@ -777,10 +849,10 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
          */
         private fun showSessionHistory() {
             if (tab.service.state != SessionState.READY) return
-            SessionHistoryPopup.show(this, project, tab.service) { file -> openReadOnlyTab(file) }
+            SessionHistoryPopup.show(this, project, tab.service, this@SandboxAgentTabsPanel) { file -> openReadOnlyTab(file) }
         }
 
-        /** `Rename` / `Delete` of the session currently open in this tab. */
+        /** `Rename` / `Delete` of the session currently open in this tab, and a new one from its record. */
         private fun showSessionContextMenu(e: MouseEvent) {
             if (contextMenuShown || tab.service.isReadOnly) return
             val service = tab.service
@@ -788,7 +860,17 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
             val entry = service.sessions.firstOrNull { it.sessionId == sessionId }
                 ?: SessionListEntry(sessionId = sessionId, title = service.sessionTitle)
             contextMenuShown = true
-            SessionActions.showContextMenu(project, service, entry, this, e.point)
+            // One listing of the directory, as for the session list; a session that ran no turn has no record.
+            val hasRecord = runCatching { SessionSnapshotStore.forProject(project).index().of(sessionId)?.current != null }
+                .getOrDefault(false)
+            SessionActions.showContextMenu(
+                project,
+                service,
+                entry,
+                this,
+                e.point,
+                onStartFromRecord = if (hasRecord) ({ startFromRecord(sessionId) }) else null,
+            )
         }
 
         fun updateTitle() {
@@ -945,6 +1027,8 @@ class SandboxAgentTabsPanel(private val project: Project) : JPanel(BorderLayout(
     }
 
     companion object {
+        private val LOG = logger<SandboxAgentTabsPanel>()
+
         /** Id of the tool window this panel is the content of (see `plugin.xml`). */
         const val TOOL_WINDOW_ID = "Sandbox Agent"
 

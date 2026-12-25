@@ -19,9 +19,12 @@ internal object LocalSessionPresentation {
 
     /**
      * `Agent not enabled · {agent}`, the status of a Read Only tab showing the current snapshot of
-     * a session whose agent is not enabled: that is the only reason such a snapshot is read only.
+     * a session whose agent is not enabled, which is why it could not be entered.
      */
     fun agentNotEnabledStatus(agentName: String): String = "Agent not enabled · $agentName"
+
+    /** `Local record · {agent}`, the status of a Read Only tab showing any other current snapshot. */
+    fun localRecordStatus(agentName: String): String = "Local record · $agentName"
 
     /** `Backup · {date}` / `Deleted backup · {date}` / `Deleted · {date}`, the status of a Read Only tab. */
     fun readOnlyStatus(file: LocalSessionFile, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String {

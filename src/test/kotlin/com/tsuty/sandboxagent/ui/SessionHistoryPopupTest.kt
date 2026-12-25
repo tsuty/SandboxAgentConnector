@@ -137,6 +137,18 @@ class SessionHistoryPopupTest {
     }
 
     @Test
+    fun `a new session from the record is only offered for a session with one`() {
+        val title = SessionHandoff.ACTION_TITLE
+        val row = SessionRowActionsStep(emptyList(), onAction = {}, onOpenBackup = {}, hasRecord = true)
+        val tab = SessionActions.SessionActionsStep(SessionListEntry("sess_1"), hasRecord = true) {}
+
+        assertEquals(listOf("Rename", "Delete", title), row.values.map { row.getTextFor(it) })
+        assertTrue(row.isFinal(SessionRowAction.START_FROM_RECORD))
+        assertEquals(listOf("Rename", "Delete", title), tab.values.map { tab.getTextFor(it) })
+        assertEquals("From record: ${"😀".repeat(24)}…", SessionHandoff.sourceLinkText("😀".repeat(25)))
+    }
+
+    @Test
     fun `the permanent deletion is offered while there are backups or deleted backups`() {
         val backup = file("sess_1", LocalSessionKind.BACKUP, 1)
         val deletedBackup = file("sess_1", LocalSessionKind.DELETED_BACKUP, 2)

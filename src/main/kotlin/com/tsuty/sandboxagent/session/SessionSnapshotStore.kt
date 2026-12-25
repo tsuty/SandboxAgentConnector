@@ -134,7 +134,7 @@ object SessionOrigin {
  * [savedAt] is the time *this plugin* wrote the file instead, which is what the list of recent
  * sessions sorts and dates by.
  *
- * [agentId], [agentName], [savedAt], [systemPrompt] and [origin] were added without a schema version bump:
+ * [agentId], [agentName], [savedAt], [systemPrompt], [origin] and [handoffFrom] were added without a schema version bump:
  * they are optional, so a version that does not know them still reads the file (it ignores
  * unknown keys), and a file written before them reads with `null` (see [ownerAgentId]).
  */
@@ -161,6 +161,8 @@ data class SessionSnapshot(
      * adds never makes the file unreadable.
      */
     val origin: String? = null,
+    /** The record the session was started from; `null` for a session started without one. */
+    val handoffFrom: HandoffSource? = null,
 ) {
     /** `true` when the snapshot says that this plugin did not create the session. */
     val isExternal: Boolean get() = origin == SessionOrigin.EXTERNAL
@@ -263,6 +265,7 @@ class SessionSnapshotStore(
         agent: SnapshotAgent? = null,
         systemPrompt: String? = null,
         origin: String? = null,
+        handoffFrom: HandoffSource? = null,
     ): SaveResult {
         if (agent != null && conflictingOwner(sessionId, agent) != null) return SaveResult.CONFLICT
         val snapshot = SessionSnapshot(
@@ -274,6 +277,7 @@ class SessionSnapshotStore(
             savedAt = clock(),
             systemPrompt = systemPrompt,
             origin = origin,
+            handoffFrom = handoffFrom,
         )
         return try {
             write(snapshot)
@@ -416,7 +420,7 @@ class SessionSnapshotStore(
         if (sameTranscript(local.entries, replayed)) return null
         backup(sessionId) ?: return null
         // The replay is the same session of the same agent: the owner of the local record stays,
-        // and so do the system prompt it was created with and its origin.
+        // and so do the system prompt it was created with, its origin and what it was started from.
         val snapshot = SessionSnapshot(
             sessionId = sessionId,
             title = title ?: local.title,
@@ -426,6 +430,7 @@ class SessionSnapshotStore(
             savedAt = clock(),
             systemPrompt = local.systemPrompt,
             origin = local.origin,
+            handoffFrom = local.handoffFrom,
         )
         return try {
             write(snapshot)
